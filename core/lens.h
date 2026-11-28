@@ -16,6 +16,8 @@ struct Ack {
 };
 struct Request {
   std::string id, senderId, responderId, state;
+  std::string circle; // Ordered comma-separated identifiers; commas are invalid in member IDs.
+  unsigned receipts = 0;
   Location location;
   bool hasAck = false;
   Ack ack;
@@ -29,6 +31,11 @@ class Core {
  public:
   Result create(const std::string& entropy, const std::string& sender,
                 const std::string& responder, const Location& location) const;
+  Result createCircle(const std::string& entropy, const std::string& sender, const std::string& members, const Location& location) const;
+  bool validCircle(const std::string& members) const;
+  bool canAdd(const std::string& owner, const std::string& list, const std::string& member) const;
+  Result receive(const Request& request, const std::string& actor) const;
+  std::string memberState(const Request& request, const std::string& actor) const;
   Result transition(const Request& request, const std::string& event) const;
   Result accept(const Request& request, const std::string& actor,
                 const Location& responderLocation, const std::string& mode,

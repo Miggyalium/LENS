@@ -1,0 +1,1 @@
+{"framework":null,"buildCommand":"npm run build","outputDirectory":"dist","headers":[{"source":"/build/lens.wasm","headers":[{"key":"Content-Type","value":"application/wasm"}]}]}

@@ -1,0 +1,8 @@
+.env*
+.git
+node_modules
+dist
+design
+build/*.exe
+supabase/demo-test.mjs
+

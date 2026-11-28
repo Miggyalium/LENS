@@ -1,5 +1,6 @@
 #include "lens.h"
 #include <algorithm>
+#include <vector>
 #include <cmath>
 #include <cctype>
 
@@ -21,6 +22,21 @@ bool stateValid(const std::string& s) {
 }
 double speed(const std::string& mode) {
   return mode == "walking" ? kWalkingKmh : mode == "vehicle" ? kVehicleKmh : 0;
+}
+std::vector<std::string> members(const std::string& list) {
+  std::vector<std::string> result;
+  size_t start = 0;
+  for (;;) {
+    const auto end = list.find(',', start);
+    result.push_back(list.substr(start, end - start));
+    if (end == std::string::npos) return result;
+    start = end + 1;
+  }
+}
+int memberIndex(const Request& r, const std::string& actor) {
+  const auto ids = members(r.circle.empty() ? r.responderId : r.circle);
+  const auto it = std::find(ids.begin(), ids.end(), actor);
+  return it == ids.end() ? -1 : static_cast<int>(it - ids.begin());
 }
 bool baseValid(const Request& r) {
   return identifier(r.id, 20) && r.id.rfind("LENS-", 0) == 0 && identifier(r.senderId) &&
@@ -51,12 +67,48 @@ Result Core::create(const std::string& entropy, const std::string& sender,
   r.location = loc; r.state = "Preparing";
   return success(r);
 }
+bool Core::validCircle(const std::string& list) const {
+  const auto ids = members(list);
+  if (ids.empty() || ids.size() > 4) return false;
+  for (auto it = ids.begin(); it != ids.end(); ++it)
+    if (!identifier(*it) || std::find(ids.begin(), it, *it) != it) return false;
+  return true;
+}
+bool Core::canAdd(const std::string& owner, const std::string& list, const std::string& member) const {
+  if (!identifier(owner) || member == owner) return false;
+  const auto combined = list.empty() ? member : list + "," + member;
+  const auto ids = members(combined);
+  return validCircle(combined) && std::find(ids.begin(),ids.end(),owner) == ids.end();
+}
+Result Core::createCircle(const std::string& entropy, const std::string& sender,
+                          const std::string& list, const Location& loc) const {
+  if (!validCircle(list)) return fail("INVALID_CIRCLE");
+  auto result = create(entropy, sender, members(list).front(), loc);
+  if (!result.ok) return result;
+  result.request.circle = list;
+  return inspect(result.request);
+}
+std::string Core::memberState(const Request& r, const std::string& actor) const {
+  const int index = memberIndex(r, actor);
+  if (index < 0 || index >= 4) return "Unauthorized";
+  if (r.hasAck) return r.ack.responderId == actor ? "Accepted" : "Already accepted";
+  return r.receipts & (1u << index) ? "Received" : "Pending";
+}
+Result Core::receive(const Request& input, const std::string& actor) const {
+  const int index = memberIndex(input, actor);
+  if (index < 0 || index >= 4) return fail("UNAUTHORIZED_RESPONDER", input);
+  auto result = transition(input, "Received");
+  if (result.ok) result.request.receipts |= 1u << index;
+  return result;
+}
 Result Core::inspect(const Request& r) const {
+  if (!r.circle.empty() && (!validCircle(r.circle) || members(r.circle).front() != r.responderId ||
+      memberIndex(r, r.senderId) >= 0 || r.receipts >= (1u << members(r.circle).size()))) return fail("INVALID_CIRCLE", r);
   if (!baseValid(r)) return fail("INVALID_REQUEST", r);
   if ((r.state == "Accepted") != r.hasAck) return fail("INVALID_ACK_STATE", r);
   if (r.hasAck) {
     const auto& a = r.ack;
-    if (a.requestId != r.id || a.responderId != r.responderId || !std::isfinite(a.acceptedAt) ||
+    if (a.requestId != r.id || memberIndex(r, a.responderId) < 0 || !std::isfinite(a.acceptedAt) ||
         a.acceptedAt <= 0 || speed(a.mode) == 0 || a.speedKmh != speed(a.mode)) return fail("INVALID_ACK", r);
     double km = -1, eta = -1;
     if (a.location.available) {
@@ -85,8 +137,8 @@ Result Core::transition(const Request& input, const std::string& event) const {
 Result Core::accept(const Request& input, const std::string& actor, const Location& loc,
                     const std::string& mode, double time) const {
   auto valid = inspect(input); if (!valid.ok) return valid;
-  if (actor != input.responderId) return fail("UNAUTHORIZED_RESPONDER", input);
-  if (input.hasAck) return success(input);
+  if (memberIndex(input, actor) < 0) return fail("UNAUTHORIZED_RESPONDER", input);
+  if (input.hasAck) return input.ack.responderId == actor ? success(input) : fail("ALREADY_ACCEPTED", input);
   if (input.state != "Received" && input.state != "Submitted" && input.state != "Delivery not confirmed")
     return fail("INVALID_TRANSITION", input);
   if (!std::isfinite(time) || time <= 0 || !speed(mode)) return fail("INVALID_FIELDS", input);
@@ -105,15 +157,13 @@ Result Core::accept(const Request& input, const std::string& actor, const Locati
 Result Core::acknowledge(const Request& r, const Ack& a) const {
   auto valid = inspect(r); if (!valid.ok) return valid;
   if (a.requestId != r.id) return fail("ACK_REQUEST_MISMATCH", r);
-  if (a.responderId != r.responderId) return fail("UNAUTHORIZED_RESPONDER", r);
-  if (r.hasAck) return success(r);
-  auto result = accept(r, a.responderId, a.location, a.mode, a.acceptedAt);
-  if (result.ok && (result.request.ack.speedKmh != a.speedKmh ||
-      result.request.ack.etaMinutes != a.etaMinutes || std::abs(result.request.ack.distanceKm - a.distanceKm) > 1e-8))
-    return fail("INVALID_ESTIMATE", r);
-  return result;
+  if (memberIndex(r, a.responderId) < 0) return fail("UNAUTHORIZED_RESPONDER", r);
+  Request candidate = r; candidate.state = "Accepted"; candidate.hasAck = true; candidate.ack = a;
+  auto validAck = inspect(candidate); if (!validAck.ok) return fail(validAck.error, r);
+  if (r.hasAck) return r.ack.responderId == a.responderId ? success(r) : fail("ACK_MEMBER_MISMATCH", r);
+  return accept(r, a.responderId, a.location, a.mode, a.acceptedAt);
 }
 bool Core::sameIntent(const Request& a, const Request& b) const {
-  return a.id == b.id && a.senderId == b.senderId && a.responderId == b.responderId && sameLocation(a.location, b.location);
+  return a.circle == b.circle && a.id == b.id && a.senderId == b.senderId && a.responderId == b.responderId && sameLocation(a.location, b.location);
 }
 }

@@ -6,3 +6,6 @@ build/core-tests*
 .env*
 .DS_Store
 
+
+dist/
+.vercel/

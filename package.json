@@ -4,10 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server/server.mjs",
-    "build": "node scripts/build.mjs",
+    "start": "node scripts/site.mjs --serve",
+    "build": "node scripts/site.mjs",
     "test:core": "node scripts/build.mjs --native",
-    "test": "node --test core/tests/wasm.test.mjs server/server.test.mjs"
+    "test": "node --test core/tests/wasm.test.mjs",
+    "build:wasm": "node scripts/build.mjs"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.49.8"
+  }
 }

@@ -56,6 +56,8 @@ int main() {
   check(!c.acknowledge(submitted.request, mismatch).ok, "wrong request ack rejected");
   mismatch = accepted.request.ack; mismatch.responderId = "intruder";
   check(!c.acknowledge(submitted.request, mismatch).ok, "wrong actor ack rejected");
+  mismatch = accepted.request.ack; mismatch.distanceKm = std::numeric_limits<double>::quiet_NaN();
+  check(!c.acknowledge(submitted.request, mismatch).ok, "nonfinite acknowledgment distance rejected");
   auto missing = c.accept(received.request, "responder-1", Location{}, "vehicle", 1700000002000.0);
   check(missing.ok && missing.request.ack.etaMinutes == -1, "no location still accepts without eta");
   bad = responder; bad.lon = std::numeric_limits<double>::quiet_NaN();
@@ -72,5 +74,20 @@ int main() {
   check(!c.inspect(forged).ok, "tampered eta rejected");
   auto conflict = prep.request; conflict.location.lat += .01;
   check(!c.sameIntent(prep.request, conflict), "same ID different payload conflict");
+  for (auto invalid : {"", "a,a", "a,,b", "a,b,c,d,e", "a,b!"})
+    check(!c.validCircle(invalid), "invalid circle");
+  auto circle = c.createCircle("abcdefghijklmnopqrst", "sender", "a,b,c", user);
+  check(circle.ok, "circle creation");
+  check(!c.receive(circle.request,"a").ok, "early receipt rejected");
+  auto submittedCircle = c.transition(c.transition(circle.request,"Sending").request,"Submitted").request;
+  auto delivered = c.receive(submittedCircle,"b").request;
+  check(c.memberState(delivered,"b") == "Received" && c.memberState(delivered,"a") == "Pending","individual receipts");
+  check(!c.accept(delivered,"x",user,"walking",1).ok,"outsider rejected");
+  auto first = c.accept(delivered,"b",user,"walking",1).request;
+  check(!c.accept(first,"a",user,"walking",1).ok,"same-time second actor rejected");
+  check(c.accept(first,"b",user,"walking",2).request.ack.acceptedAt == 1,"winning replay idempotent");
+  check(c.memberState(c.receive(first,"a").request,"a") == "Already accepted","late receipt preserves winner");
+  auto other = first.ack; other.responderId = "a";
+  check(!c.acknowledge(first,other).ok,"conflicting member acknowledgment rejected");
   std::cout << "PASS: " << checks << " C++ checks\n";
 }

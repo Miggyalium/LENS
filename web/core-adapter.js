@@ -1,0 +1,16 @@
+
+
+// This adapter passes events across the boundary. All business decisions live in C++.
+export async function loadCore() {
+  const {default:createModule}=await import('/build/lens.mjs');
+  const module = await createModule();
+  const engine = new module.Core();
+  const counts = {};
+  const call = (name, ...args) => {
+    counts[name] = (counts[name] || 0) + 1;
+    const result = engine[name](...args);
+    if (!result.ok) throw Object.assign(new Error(result.error), { code: result.error });
+    return result.request;
+  };
+  return { call, counts, engine, module };
+}
