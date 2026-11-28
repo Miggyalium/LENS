@@ -1,0 +1,13 @@
+{
+  "name": "lens-research-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.mjs",
+    "build": "node scripts/build.mjs",
+    "test:core": "node scripts/build.mjs --native",
+    "test": "node --test core/tests/wasm.test.mjs server/server.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

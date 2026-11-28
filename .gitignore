@@ -1,0 +1,8 @@
+node_modules/
+build/core-tests*
+*.pem
+*.key
+*.crt
+.env*
+.DS_Store
+

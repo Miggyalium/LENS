@@ -1,0 +1,20 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import factory from '../../build/lens.mjs';
+test('real compiled C++ module performs SOS, acceptance, acknowledgment, and ETA', async () => {
+  const bytes = await readFile(new URL('../../build/lens.wasm', import.meta.url));
+  assert.deepEqual([...bytes.subarray(0, 4)], [0, 97, 115, 109]);
+  const m = await factory({ wasmBinary: bytes });
+  const c = new m.Core();
+  const loc = { available: true, lat: 10.7764, lon: 122.5436, capturedAt: Date.now(), accuracy: -1, source: 'sample' };
+  let r = c.create(crypto.randomUUID(), 'user-1', 'responder-1', loc).request;
+  for (const e of ['Sending', 'Submitted', 'Received']) r = c.transition(r, e).request;
+  assert.equal(r.hasAck, false);
+  const a = c.accept(r, 'responder-1', { ...loc, lat: 10.7794, lon: 122.5489 }, 'walking', Date.now());
+  assert.ok(a.ok && a.request.ack.etaMinutes > 0);
+  assert.ok(c.acknowledge(r, a.request.ack).ok);
+  assert.equal(c.acknowledge(r, { ...a.request.ack, requestId: 'wrong' }).error, 'ACK_REQUEST_MISMATCH');
+  assert.equal(c.create(crypto.randomUUID(), 'user-1', 'responder-1', { ...loc, lat: NaN }).error, 'INVALID_LOCATION');
+  c.delete();
+});
