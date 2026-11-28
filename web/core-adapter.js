@@ -12,5 +12,8 @@ export async function loadCore() {
     if (!result.ok) throw Object.assign(new Error(result.error), { code: result.error });
     return result.request;
   };
-  return { call, counts, engine, module };
+  const trace=(target,names)=>Object.fromEntries(names.map(name=>[name,(...args)=>{
+    counts[name]=(counts[name]||0)+1;return target[name](...args);
+  }]));
+  return { call, counts, engine:trace(engine,['avatarState','homeLabel','circleChange','eligible','tick','registration','waitingLabel','sameIntent','validCircle']), module:trace(module,['rankDirectory']) };
 }

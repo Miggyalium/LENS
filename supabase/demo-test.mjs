@@ -38,7 +38,7 @@ try{
  await reset();
  let eventReceived;
  const event=new Promise(resolve=>{eventReceived=resolve});
- const subscription=a.db.channel('demo-verification').on('postgres_changes',{event:'INSERT',schema:'public',table:'sos_requests'},payload=>eventReceived(payload.new.id));
+ const subscription=a.db.channel('demo-verification').on('postgres_changes',{event:'INSERT',schema:'public',table:'request_recipients'},payload=>eventReceived(payload.new.request_id));
  let timer;
  try {
   await Promise.race([new Promise((resolve,reject)=>subscription.subscribe(status=>{
@@ -46,6 +46,11 @@ try{
   })),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Realtime handshake timeout')),7000))]);
  } catch(e){console.log('Realtime handshake:',e.message)} finally {clearTimeout(timer)}
  r=await create([a.id,b.id]);
+ const notifyMember=async p=>ok(await u.db.from('request_recipients').insert({owner_id:u.id,request_id:r.id,responder_id:p.id}));
+ await notifyMember(a);
+ assert.equal(ok(await b.db.from('sos_requests').select('id')).length,0);
+ assert.match((await accept(r,b,propose(r,b))).error.message,/Unauthorized/);
+ await notifyMember(b);
  try {
   const eventId=await Promise.race([event,new Promise(resolve=>timer=setTimeout(()=>resolve(null),5000))]);
   console.log(eventId===r.id?'PASS hosted Realtime INSERT delivered to responder':'Realtime INSERT unverified; polling fallback available');

@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 namespace lens {
 inline constexpr double kWalkingKmh = 5.0;
@@ -27,12 +28,21 @@ struct Result {
   std::string error;
   Request request;
 };
+inline constexpr double kEscalationWindowMs = 20000;
 class Core {
  public:
   Result create(const std::string& entropy, const std::string& sender,
                 const std::string& responder, const Location& location) const;
   Result createCircle(const std::string& entropy, const std::string& sender, const std::string& members, const Location& location) const;
   bool validCircle(const std::string& members) const;
+  std::string tick(const Request&, const std::string& notified, double last, double now) const;
+  std::string avatarState(const Request&,const std::string& notified,const std::string& actor,const std::string& winner) const;
+  std::string homeLabel(const Request&,const std::string& notified,const std::string& viewer,const std::string& winner,double sinceAlert) const;
+  std::string waitingLabel(const Request&,const std::string& notified) const;
+  bool eligible(const Request&,const std::string& notified,const std::string& actor) const;
+  bool registration(const std::string& name,const std::string& role) const;
+  std::string circleChange(const std::string& owner,const std::string& list,const std::string& actor,const std::string& registered,bool add) const;
+  Result acceptNotified(const Request& r,const std::string& notified,const std::string& actor,const Location& location,const std::string& mode,double now) const;
   bool canAdd(const std::string& owner, const std::string& list, const std::string& member) const;
   Result receive(const Request& request, const std::string& actor) const;
   std::string memberState(const Request& request, const std::string& actor) const;
@@ -44,6 +54,8 @@ class Core {
   Result inspect(const Request& request) const;
   bool sameIntent(const Request& a, const Request& b) const;
 };
+struct RankedMember { std::string id; double km; };
+void nearestFirst(std::vector<RankedMember>& members);
 bool validLocation(const Location& location);
 double distanceKm(const Location& a, const Location& b);
 }

@@ -43,6 +43,12 @@ bool baseValid(const Request& r) {
     identifier(r.responderId) && r.senderId != r.responderId && validLocation(r.location) && stateValid(r.state);
 }
 }
+void nearestFirst(std::vector<RankedMember>& entries) {
+  std::sort(entries.begin(),entries.end(),[](const RankedMember& a,const RankedMember& b){
+    if ((a.km<0)!=(b.km<0)) return b.km<0;
+    return a.km==b.km ? a.id<b.id : a.km<b.km;
+  });
+}
 bool validLocation(const Location& l) {
   return l.available && std::isfinite(l.lat) && std::isfinite(l.lon) &&
     l.lat >= -90 && l.lat <= 90 && l.lon >= -180 && l.lon <= 180 &&
@@ -73,6 +79,57 @@ bool Core::validCircle(const std::string& list) const {
   for (auto it = ids.begin(); it != ids.end(); ++it)
     if (!identifier(*it) || std::find(ids.begin(), it, *it) != it) return false;
   return true;
+}
+bool Core::registration(const std::string& name,const std::string& role) const {
+  return name.find_first_not_of(" \t\n\r") != std::string::npos && name.size() <= 48 && (role=="user" || role=="responder");
+}
+bool Core::eligible(const Request& r,const std::string& notified,const std::string& actor) const {
+  const auto ids=members(notified);
+  return memberIndex(r,actor)>=0 && std::find(ids.begin(),ids.end(),actor)!=ids.end();
+}
+std::string Core::avatarState(const Request& r,const std::string& notified,const std::string& actor,const std::string& winner) const {
+  if(actor==winner) return "Accepted";
+  if(eligible(r,notified,actor)) return "Notified";
+  const auto order=members(r.circle);
+  const size_t count=notified.empty()?0:members(notified).size();
+  return winner.empty() && count<order.size() && actor==order[count] ? "Next":"Waiting";
+}
+std::string Core::homeLabel(const Request& r,const std::string& notified,const std::string& viewer,const std::string& winner,double sinceAlert) const {
+  if(!winner.empty()) return viewer==r.senderId || viewer==winner ? "Responder accepted":"Already accepted";
+  if(viewer!=r.senderId) return "Incoming SOS";
+  if(sinceAlert>=0 && sinceAlert<1500)
+    return notified.find(',')==std::string::npos ? "Signal sent":"Alerting next responder";
+  return waitingLabel(r,notified);
+}
+std::string Core::waitingLabel(const Request& r,const std::string& notified) const {
+  if(r.hasAck) return "Responder accepted";
+  if(notified.empty()) return "Signal sent";
+  return notified==r.circle ? "No one has accepted yet" : "Waiting for responders";
+}
+std::string Core::tick(const Request& r,const std::string& notified,double last,double now) const {
+  if(!inspect(r).ok || r.hasAck || (r.state!="Received" && r.state!="Submitted") || !std::isfinite(now)) return {};
+  const auto order=members(r.circle);
+  if(notified.empty()) return order.front();
+  const auto sent=members(notified);
+  if(sent.size()>=order.size() || !std::equal(sent.begin(),sent.end(),order.begin()) ||
+     !std::isfinite(last) || now-last<kEscalationWindowMs) return {};
+  return order[sent.size()];
+}
+std::string Core::circleChange(const std::string& owner,const std::string& list,const std::string& actor,const std::string& registered,bool add) const {
+  const auto known=members(registered);
+  if (add) {
+    if(std::find(known.begin(),known.end(),actor)==known.end() || !canAdd(owner,list,actor)) return "INVALID_CIRCLE";
+    return list.empty()?actor:list+","+actor;
+  }
+  const auto ids=members(list);
+  if(std::find(ids.begin(),ids.end(),actor)==ids.end()) return "INVALID_CIRCLE";
+  std::string result;
+  for(const auto& id:ids) if(id!=actor){if(!result.empty()) result+=",";result+=id;}
+  return result;
+}
+Result Core::acceptNotified(const Request& r,const std::string& notified,const std::string& actor,const Location& location,const std::string& mode,double now) const {
+  if(!eligible(r,notified,actor)) return fail("UNAUTHORIZED_RESPONDER",r);
+  return accept(r,actor,location,mode,now);
 }
 bool Core::canAdd(const std::string& owner, const std::string& list, const std::string& member) const {
   if (!identifier(owner) || member == owner) return false;

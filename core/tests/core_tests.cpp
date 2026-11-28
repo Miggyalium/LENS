@@ -89,5 +89,20 @@ int main() {
   check(c.memberState(c.receive(first,"a").request,"a") == "Already accepted","late receipt preserves winner");
   auto other = first.ack; other.responderId = "a";
   check(!c.acknowledge(first,other).ok,"conflicting member acknowledgment rejected");
+  check(c.tick(delivered,"",0,100)=="a","nearest first");
+  check(c.tick(delivered,"a",100,20099).empty(),"window not elapsed");
+  check(c.tick(delivered,"a",100,20100)=="b","next at boundary");
+  check(c.tick(first,"a,b",100,99999).empty(),"accepted stops clock");
+  check(c.tick(delivered,"a,b,c",100,99999).empty(),"no duplicate recipient");
+  check(!c.eligible(delivered,"a","b") && c.eligible(delivered,"a,b","a"),"notified eligibility");
+  check(c.waitingLabel(delivered,"a,b,c")=="No one has accepted yet","all notified still pending");
+  std::vector<RankedMember> ranking={{"missing",-1},{"z",1},{"far",3},{"a",1}};
+  nearestFirst(ranking);
+  check(ranking[0].id=="a" && ranking[1].id=="z" && ranking[2].id=="far" && ranking[3].id=="missing","nearest ties and missing");
+  auto single=c.createCircle("abcdefghijklmnopqrst","sender","a",user);
+  auto one=c.transition(c.transition(single.request,"Sending").request,"Submitted").request;
+  check(c.tick(one,"",0,1)=="a" && c.tick(one,"a",1,99999).empty(),"one member waits");
+  check(!c.acceptNotified(delivered,"a","b",user,"walking",1).ok,"unnotified cannot accept");
+  check(c.circleChange("sender","a","x","a,b",true)=="INVALID_CIRCLE","registered responders only");
   std::cout << "PASS: " << checks << " C++ checks\n";
 }

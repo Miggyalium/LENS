@@ -6,6 +6,8 @@ const empty=()=>({available:false,lat:0,lon:0,capturedAt:0,accuracy:-1,source:'u
 const sample=(responder=false)=>({available:true,lat:responder?10.7794:10.7764,lon:responder?122.5489:122.5436,capturedAt:Date.now(),accuracy:-1,source:'sample'});
 let sending=false,lastEvent=0,checking=false;
 let core,profile,page='home',signup=false,busy=false,channel,live=false,revision=0;
+let recentAlert=0;
+let notified=[];
 let people=[],circle=[],request=null,row=null, directoryOrigin=sample(),tutorial=false;
 const byId=id=>people.find(p=>p.id===id);
 const responder=()=>profile?.role==='responder';
@@ -29,16 +31,16 @@ function render(){
  $('tutorial').hidden=!tutorial;$('login').hidden=tutorial||!!profile;
  const signed=!!profile&&!tutorial;
  document.querySelector('nav').hidden=!signed;
- for(const [name,id] of [['home','home-shell'],['circle','circle-page'],['status','history']]) $(id).hidden=!signed||page!==name;
+ for(const [name,id] of [['home','home-shell'],['circle','circle-page']]) $(id).hidden=!signed||page!==name;
  if(!signed)return;
  $('home-label').textContent=responder()?'Requests':'Home';
- for(const [name,id] of [['home','home'],['circle','circle-nav'],['status','status-nav']]) $(id).setAttribute('aria-current',page===name?'page':'false');
+ for(const [name,id] of [['home','home'],['circle','circle-nav']]) $(id).setAttribute('aria-current',page===name?'page':'false');
  const won=!!row?.accepted_by, other=won&&responder()&&row.accepted_by!==profile.id;
  const waiting=responder()&&!request;
- const status=sending?'Sending�':won?(other?'Already accepted':'Responder accepted')+' · '+(byId(row.accepted_by)?.display_name||'Demo responder'):
- request?(responder()?'Incoming SOS':'Signal sent · Waiting for responders'):waiting?'Waiting for SOS':'';
+ const coreLabel=request?core.engine.homeLabel(request,notified.join(','),profile.id,row.accepted_by||'',recentAlert?performance.now()-recentAlert:-1):'';
+ const status=sending?'Sending…':won?coreLabel+' · '+(byId(row.accepted_by)?.display_name||'Demo responder'):coreLabel||(waiting?'Waiting for SOS':'');
  if($('message').textContent!==status)$('message').textContent=status;
- $('focus').dataset.phase=won?'accepted':request?'incoming':'ready';
+ $('focus').dataset.phase=won?'accepted':sending?'sending':request?(responder()?'incoming':coreLabel==='Alerting next responder'?'escalating':'waiting'):'ready';
  $('emblem').hidden=!status;$('emblem').querySelector('use').setAttribute('href',won?'#i-check':'#i-signal');
  $('loading-mark').hidden=true;$('retry').hidden=true;
  $('intro').hidden=!!request||responder();$('sos').hidden=!!request||responder()||sending;$('sos').disabled=busy||!core;
@@ -50,7 +52,7 @@ function render(){
  if(!$('arrival').hidden)$('eta').textContent='Arrives in ~'+request.ack.etaMinutes+' min';
  if(!$('position').hidden){
   $('coordinates').textContent=loc.lat.toFixed(5)+', '+loc.lon.toFixed(5);
-  $('position-label').textContent=(loc.source==='sample'?'Sample · ':'')+(won?'Position at acceptance':'Sender location');
+  $('position-label').textContent=(loc.source==='sample'?'Sample · ':'')+(won?'Location when accepted':'Sender location');
   $('map-link').href='https://www.google.com/maps?q='+loc.lat+','+loc.lon;
   const dx=(((loc.lon-request.location.lon+540)%360)-180)*Math.cos(loc.lat*Math.PI/180),dy=request.location.lat-loc.lat;
   const scale=Math.min(140/Math.max(.001,Math.abs(dx)),70/Math.max(.001,Math.abs(dy)));
@@ -63,11 +65,9 @@ function render(){
  $('role').textContent=profile.display_name;$('connection').textContent=live?'Live updates':'Checking updates';
  $('reset').hidden=responder();$('travel-control').hidden=!responder();
  $('location-mode').querySelector('[value="unavailable"]').hidden=!responder();
- $('no-request').hidden=!!request;$('steps').hidden=!request;
- Array.from($('steps').children).forEach((el,i)=>el.dataset.done=String([!!request,!!request?.receipts,won][i]));
  $('circle-shortcut').hidden=responder();$('circle-nav').hidden=responder();
  $('circle-count').textContent=circle.length+' of 4 members';$('avatars').replaceChildren();
- for(const id of circle){const badge=document.createElement('b');badge.className='avatar';badge.textContent=byId(id)?.display_name[0]||'•';$('avatars').append(badge);}
+ for(const id of (request?.circle.split(',')||circle)){const badge=document.createElement('b');badge.className='avatar';badge.dataset.state=request?core.engine.avatarState(request,notified.join(','),id,row.accepted_by||''):'Ready';badge.title=badge.dataset.state;badge.setAttribute('aria-label',(byId(id)?.display_name||id)+' '+badge.dataset.state);badge.textContent=byId(id)?.display_name[0]||'•';$('avatars').append(badge);}
  if(page==='circle'&&core){
   $('member-list').replaceChildren();$('suggestions').replaceChildren();
   for(const id of circle){const p=byId(id);if(p)addRow($('member-list'),p,'','Remove',()=>editCircle(id,false));}
@@ -79,7 +79,7 @@ function render(){
  $('core-proof').textContent=core?Object.entries(core.counts).map(([k,v])=>k+' '+v).join(' · '):'Core unavailable';
 }
 async function editCircle(id,add){
- if(add&&!core.engine.canAdd(profile.id,circle.join(','),id))throw Error('Choose up to four different responders.');
+ if(core.engine.circleChange(profile.id,circle.join(','),id,people.map(p=>p.id).join(','),add)==='INVALID_CIRCLE')throw Error('Choose up to four different responders.');
  const table=db.from('circle_members');
  checked(await(add?table.insert({user_id:profile.id,responder_id:id}):table.delete().eq('user_id',profile.id).eq('responder_id',id)));
  await refresh();
@@ -94,9 +94,15 @@ async function refresh(){
  ]);
  const list=checked(requests),members=checked(links),contacts=checked(directory);
  const active=responder()?(list.find(r=>!r.accepted_by)||list[0]):list.find(r=>r.user_id===uid);
- let r=null;
+ let r=null,alerts=[];
  if(active){
   r=core.call('inspect',active.payload);
+  alerts=checked(await db.from('request_recipients').select('responder_id,notified_at').eq('request_id',r.id).order('notified_at'));
+  if(!responder()&&!active.accepted_by&&page==='home'&&!document.hidden&&!tutorial){
+   const next=core.engine.tick(r,alerts.map(a=>a.responder_id).join(','),alerts.length?Date.parse(alerts.at(-1).notified_at):0,Date.now());
+   if(next){const sent=await db.from('request_recipients').insert({request_id:r.id,owner_id:uid,responder_id:next}).select().single();
+    if(!sent.error){alerts.push(sent.data);recentAlert=performance.now();}else if(sent.error.code!=='23505'&&!sent.error.message.includes('closed'))throw sent.error;}
+  }
   const receipts=checked(await db.from('request_receipts').select('responder_id').eq('request_id',r.id));
   if(responder()&&!active.accepted_by&&!receipts.some(m=>m.responder_id===uid)){
    const res=await db.from('request_receipts').insert({request_id:r.id,responder_id:uid});
@@ -109,13 +115,13 @@ async function refresh(){
   }
  }
  if(seq!==revision||profile?.id!==uid)return;
- people=contacts;circle=members.map(m=>m.responder_id);row=active||null;request=r;
+ notified=alerts.map(a=>a.responder_id);people=contacts;circle=members.map(m=>m.responder_id);row=active||null;request=r;
  if(r&&!responder())directoryOrigin=r.location;
  render();
 }
 function subscribe(){
  channel=db.channel('lens-'+profile.id);
- for(const table of ['sos_requests','request_receipts'])channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{lastEvent=Date.now();refresh().catch(e=>notify(e.message));});
+ for(const table of ['sos_requests','request_receipts','request_recipients'])channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{lastEvent=Date.now();refresh().catch(e=>notify(e.message));});
  channel.subscribe(s=>{live=s==='SUBSCRIBED';render();if(live)refresh().catch(e=>notify(e.message));});
 }
 async function enter(user){
@@ -144,22 +150,28 @@ $('sos').onclick=()=>action(async()=>{
  sending=true;render();
  const key='lens-pending-'+profile.id;
  let draft=JSON.parse(sessionStorage.getItem(key)||'null');
- if(!draft||draft.circle!==circle.join(',')){
+ if(!draft||draft.circle.split(',').some(id=>!circle.includes(id))||draft.circle.split(',').length!==circle.length){
   const loc=await locate(false);
-  draft=core.call('createCircle',Array.from(crypto.getRandomValues(new Uint8Array(20)),byte=>byte.toString(16).padStart(2,'0')).join(''),profile.id,circle.join(','),loc);
+  const order=core.module.rankDirectory(loc,people.filter(p=>circle.includes(p.id))).map(p=>p.id);
+  draft=core.call('createCircle',Array.from(crypto.getRandomValues(new Uint8Array(20)),byte=>byte.toString(16).padStart(2,'0')).join(''),profile.id,order.join(','),loc);
   draft=core.call('transition',draft,'Sending');draft=core.call('transition',draft,'Submitted');
   sessionStorage.setItem(key,JSON.stringify(draft));
  }
  const result=await db.from('sos_requests').insert({id:draft.id,user_id:profile.id,recipients:draft.circle.split(','),payload:draft});
- if(result.error&&result.error.code!=='23505')throw result.error;
+ if(result.error&&result.error.code!=='23505'){
+  const sendingDraft=core.call('transition',core.call('createCircle',draft.id.slice(5),draft.senderId,draft.circle,draft.location),'Sending');
+  const outcome=core.call('transition',sendingDraft,result.status>=400&&result.status<500?'DefiniteFailure':'Timeout');
+  throw Error(outcome.state);
+ }
  await refresh();
  if(result.error && request && !core.engine.sameIntent(request,draft))notify('An SOS is already open.');
  sessionStorage.removeItem(key);
 });
 $('accept').onclick=()=>action(async()=>{
  const current=request;if(!current)return;
+ if(!core.engine.eligible(current,notified.join(','),profile.id))throw Error('Waiting for notification');
  const loc=await locate(true);
- const accepted=core.call('accept',current,profile.id,loc,$('travel-mode').value,Date.now());
+ const accepted=core.call('acceptNotified',current,notified.join(','),profile.id,loc,$('travel-mode').value,Date.now());
  const result=await db.rpc('accept_sos',{incident:current.id,proposal:accepted.ack});
  await refresh();checked(result);
 });
@@ -169,6 +181,7 @@ $('reset').onclick=()=>action(async()=>{
  sessionStorage.removeItem('lens-pending-'+profile.id);directoryOrigin=sample();await refresh();$('settings').close();navigate('home');
 });
 $('auth-form').onsubmit=e=>{e.preventDefault();action(async()=>{
+ if(signup&&!core?.engine.registration($('display-name').value.trim(),$('signup-role').value))throw Error('Check demo name and role.');
  let credentials={email:$('email').value.trim(),password:$('password').value};
  const result=signup?await db.auth.signUp({...credentials,options:{data:{role:$('signup-role').value,display_name:$('display-name').value.trim()}}}):await db.auth.signInWithPassword(credentials);
  const data=checked(result);$('password').value='';
@@ -180,7 +193,7 @@ $('menu').onclick=()=>$('settings').showModal();$('close').onclick=()=>$('settin
 function about(open){$('options').hidden=open;$('about-page').hidden=!open;$('panel-title').textContent=open?'About LENS':'Settings';}
 $('about').onclick=()=>about(true);$('back').onclick=()=>about(false);$('settings').onclose=()=>about(false);
 $('leave').onclick=()=>action(async()=>{checked(await db.auth.signOut());location.reload();});
-$('home').onclick=()=>navigate('home');$('status-nav').onclick=()=>navigate('status');
+$('home').onclick=()=>navigate('home');
 $('circle-nav').onclick=$('circle-shortcut').onclick=()=>navigate('circle');
 $('search').oninput=render;$('location-mode').onchange=render;
 $('replay').onclick=()=>{$('settings').close();tutorial=true;render();};

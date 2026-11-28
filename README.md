@@ -20,7 +20,7 @@ Project **lens**, reference **rjektqpdjalhfhdedcix**, Tokyo. The schema and publ
 
 Passwords are in the local, Git-ignored `.env.demo-accounts` file. It is excluded from Vercel uploads. Keep it on the presenter’s device. Demo responder profiles use rounded fictional positions. New responders receive a labeled demo-area directory position; no device GPS is requested at registration. The directory displays rounded distances relative to the labeled demo origin or the sender's last SOS.
 
-**Fresh project setup.** Run `supabase/setup.sql` once in an empty project's SQL Editor. Enable email/password Auth and the Data API for public. The SQL grants table/column privileges, enables RLS, and adds requests and receipts to the Realtime publication. For presentation accounts use Dashboard → Authentication → Users → Add user with auto-confirm, then insert matching profiles in SQL Editor (id = Auth UUID, display_name = demo name, role = user/responder, lat/lon = coarse coordinates or null). Ordinary app sign-ups create their own profile after authentication. Use fictional names and example locations. Set Authentication → URL Configuration → Site URL to your final HTTPS address for signup confirmation links.
+**Fresh project setup.** Run `supabase/setup.sql` and then `supabase/escalation.sql` once in an empty project's SQL Editor. Enable email/password Auth and the Data API for public. The SQL grants table/column privileges, enables RLS, and adds requests and receipts to the Realtime publication. For presentation accounts use Dashboard → Authentication → Users → Add user with auto-confirm, then insert matching profiles in SQL Editor (id = Auth UUID, display_name = demo name, role = user/responder, lat/lon = coarse coordinates or null). Ordinary app sign-ups create their own profile after authentication. Use fictional names and example locations. Set Authentication → URL Configuration → Site URL to your final HTTPS address for signup confirmation links.
 
 ## Deploy the static website on Vercel
 
@@ -48,7 +48,7 @@ Realtime Postgres Changes refresh the active request and receipt views. Visible 
 - `npm.cmd run build` creates the static deployment.
 - **Dedicated demo data only:** `node --env-file=.env.local supabase/demo-test.mjs` signs in with the three local presenter credentials, exercises real database permissions, Realtime, duplicate sends, competing accepts, private snapshots and ETA, and resets this sender.
 
-Verified native tests (52 checks), compiled WASM test, byte-identical fresh artifacts, static build, three hosted Auth logins, actual Realtime INSERT and database concurrency/privacy checks. Two 360 × 640 Edge tabs exercised the bundled UI with sample locations and HTTP requests forwarded by the test harness to this Supabase project. Tested tutorial skip, login, empty circle, instant add, simulated permission denial, SOS, acceptance, ETA, reset and simulated WASM load failure. Physical handset GPS, actual Vercel hosting and live signup email delivery remain unverified. The database advisor flags the intentionally authenticated definer RPC and that breached-password checking is disabled.
+Verified native tests (63 checks), compiled WASM test, byte-identical fresh artifacts, static build, three hosted Auth logins, actual Realtime INSERT and database concurrency/privacy checks. Two 360 × 640 Edge tabs exercised the bundled UI with sample locations and HTTP requests forwarded by the test harness to this Supabase project. Tested tutorial skip, login, empty circle, instant add, simulated permission denial, SOS, acceptance, ETA, reset and simulated WASM load failure. Physical handset GPS, actual Vercel hosting and live signup email delivery remain unverified. The database advisor flags the intentionally authenticated definer RPC and that breached-password checking is disabled.
 
 ## Hosting references
 
@@ -56,3 +56,21 @@ Supabase Free currently permits two active projects and pauses after one week of
 
 See PRESENTATION.md for the two-phone rehearsal. Earlier design captures and REQUIREMENTS.md describe prior prototype iterations; this guide describes the hosted backend.
 
+
+## Nearest-first SOS
+
+The sender's open, visible Home requests the next notification from C++. Each successful insert starts the next window. Sleeping the phone, closing the page or leaving Home pauses escalation. On return, the next eligible member is added; later members each get their own window. Previously notified members can still accept. All notified without acceptance means continued waiting. Distances use registered coarse or sample positions, not live responder tracking. Set kEscalationWindowMs in core/lens.h and rebuild to change the 20-second default.
+
+| Mechanism | C++ implementation | Browser call site in web/app.js |
+|---|---|---|
+| SOS identity and validation | core/lens.cpp Core::createCircle, Core::create, validLocation | sos.onclick |
+| Transitions and late receipts | core/lens.cpp Core::transition, Core::receive | sos.onclick, refresh |
+| Registration and membership | core/lens.cpp Core::registration, Core::circleChange, Core::canAdd | auth-form.onsubmit, editCircle |
+| Directory and SOS ranking | core/bindings.cpp ranked; core/lens.cpp nearestFirst and distanceKm | render, sos.onclick |
+| Notification schedule | core/lens.cpp Core::tick | refresh |
+| Inline labels and rings | core/lens.cpp Core::homeLabel, Core::waitingLabel, Core::avatarState | render |
+| Acceptance, ACK and ETA | core/lens.cpp Core::acceptNotified, Core::accept, Core::acknowledge, distanceKm | accept.onclick, refresh |
+
+Menu → Details displays WASM call counts. The browser reads the clock, persists notifications and renders labels. Supabase RLS restricts incident reads and acceptance to notified members, in addition to the sender's read access. Member/incident uniqueness prevents duplicate notifications. A row lock prevents new notifications after acceptance, and the existing conditional first-accept update chooses a single winner. SQL never orders recipients or schedules a window.
+
+Run node scripts/check-core-boundary.mjs for a source smoke check. For the Windows Edge demo test, build first, then run node scripts/browser-demo-test.mjs from this folder. It uses the local three demo logins, resets their sender data and saves browser print captures under browser-checks. The harness forwards HTTP and supplies denied geolocation and broken WASM fixtures.

@@ -21,3 +21,5 @@
 - Use Reset demo on phone A, verify requests and circle clear, then sign out on all phones.
 - Describe this as an online research demonstration. Acceptance does not establish dispatch or emergency delivery reliability.
 
+
+**Escalation rehearsal.** Add Mara and Eli, select sample location, and leave the sender on Home. Confirm Mara sees the request first. Leave it unanswered for 20 seconds, then have Eli accept. Confirm the sender sees Eli and Mara sees Already accepted. Repeat without accepting to see No one has accepted yet. Repeat with the sender tab closed to demonstrate the clock pause.

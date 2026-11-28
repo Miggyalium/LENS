@@ -70,3 +70,13 @@ nav [aria-current=page]{color:var(--blue);background:color-mix(in srgb,var(--sky
 #history,#circle-page{align-self:start;padding:20px 4px}#invite-list p{font-variant-numeric:tabular-nums;padding:5px 0}
 @media(max-width:680px){main{padding:10px 14px;align-content:start}header{height:54px;padding-inline:15px}nav{background:var(--canvas);gap:0}#intro{padding-bottom:12px}.kit{max-height:78px}#focus{padding:22px 12px}#circle-shortcut{padding:10px 12px}}
 .gate,#notice{width:min(100%,420px);margin:12px auto}.gate h1,.gate form{margin-bottom:18px}.gate form,.gate label,#signup-fields{display:grid;gap:8px}.gate li{margin:12px 0}.gate #continue,.gate #auth-submit{background:var(--ink);color:var(--paper)}#notice{padding:10px 16px;border-radius:14px;background:var(--tint);color:var(--ink)}#suggestions{display:grid;gap:6px;margin-top:8px}.member button{margin-left:auto}#directory{margin:20px 0 80px}#directory h2{margin-bottom:8px}#avatars b{font-size:.8rem}main:has(#notice:not([hidden])){align-content:start}
+
+#focus[data-phase=waiting] #emblem,#focus[data-phase=escalating] #emblem{position:relative;border-radius:50%}
+#focus[data-phase=waiting] #emblem:after,#focus[data-phase=escalating] #emblem:after{content:"";position:absolute;inset:-7px;border:2px solid var(--coral);border-radius:50%;animation:ripple 2s ease-out infinite;pointer-events:none}
+.avatar[data-state=Notified]{outline:3px solid var(--blue)}.avatar[data-state=Next]{outline:2px dashed var(--ink)}.avatar[data-state=Accepted]{outline:3px double var(--red)}
+#focus[data-phase=escalating]+#circle-shortcut #avatars{animation:confirm .35s ease-out}
+@media(prefers-reduced-motion:reduce){#focus #emblem:after{animation:none!important}}
+
+.signal-flow{display:none;width:120px;height:32px;fill:none;stroke:var(--coral);stroke-width:2;stroke-dasharray:5 4}
+[data-phase=waiting] .signal-flow,[data-phase=escalating] .signal-flow{display:block;animation:signal-flow 1.6s ease-in-out infinite}
+@keyframes signal-flow{from{opacity:.35;transform:translateY(-3px)}to{opacity:.9;transform:translateY(2px)}}

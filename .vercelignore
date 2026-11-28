@@ -6,3 +6,4 @@ design
 build/*.exe
 supabase/demo-test.mjs
 
+/browser-checks/

@@ -7,5 +7,7 @@ build/core-tests*
 .DS_Store
 
 
+browser-checks/
 dist/
 .vercel/
+/browser-checks/
