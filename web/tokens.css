@@ -1,6 +1,6 @@
 :root {
-  --coral:#eb655a; --red:#ea4549; --gold:#fdd037; --peach:#ffa16d;
-  --ink:#323c55; --muted:#535c70; --sky:#21afe3; --blue:#096987;
+  --coral:#eb655a; --red:#ff0505; --gold:#fdd037; --peach:#ffa36b; --sos-coral:#ff747e;
+  --ink:#313a51; --muted:#535c70; --sky:#25aae0; --blue:#096987;
   --paper:#ffffff; --canvas:#f6f5fa; --mint:#c7e9a5; --lilac:#d7d0fa;
   --accent:var(--red); --line:color-mix(in srgb,var(--ink) 13%,var(--paper));
   --tint:color-mix(in srgb,var(--coral) 12%,var(--paper));

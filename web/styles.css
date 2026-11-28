@@ -80,3 +80,35 @@ nav [aria-current=page]{color:var(--blue);background:color-mix(in srgb,var(--sky
 .signal-flow{display:none;width:120px;height:32px;fill:none;stroke:var(--coral);stroke-width:2;stroke-dasharray:5 4}
 [data-phase=waiting] .signal-flow,[data-phase=escalating] .signal-flow{display:block;animation:signal-flow 1.6s ease-in-out infinite}
 @keyframes signal-flow{from{opacity:.35;transform:translateY(-3px)}to{opacity:.9;transform:translateY(2px)}}
+
+@font-face{font-family:Poppins;font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/poppins-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:500;font-display:swap;src:url("/fonts/poppins-latin-500-normal.woff2") format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:600;font-display:swap;src:url("/fonts/poppins-latin-600-normal.woff2") format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:700;font-display:swap;src:url("/fonts/poppins-latin-700-normal.woff2") format("woff2")}
+
+/* Poppins and the supplied mobile visual reference. */
+body{font-family:Poppins,"Segoe UI",sans-serif;color:var(--ink)}
+button,input,select{font-family:inherit}h1,h2,#message{font-weight:600;letter-spacing:-.035em}
+header{border:0;background:var(--canvas)}.wordmark{font-weight:700}
+#home-shell{max-width:430px}#intro{padding:15px 0 17px;gap:10px}
+#intro h1{font-size:23px;line-height:1.18}#intro p{font-size:12px;line-height:1.65;max-width:245px}
+#intro .kit{width:115px;max-height:115px}
+#location-strip{font-size:10px;margin-bottom:9px}
+#focus{border-radius:17px;min-height:280px;padding:28px 14px}
+#focus:before{background:none}
+#sos{width:176px;min-height:176px;aspect-ratio:1;gap:2px;background:radial-gradient(circle at 52% 48%,var(--peach),var(--sos-coral) 77%);color:var(--paper);box-shadow:0 5px 14px var(--veil),0 0 0 13px var(--paper),0 -4px 4px 18px var(--line)}
+#sos strong{font-size:30px;font-weight:600;letter-spacing:0}#sos small{font-size:9px;color:var(--ink);font-weight:500}#sos:before{inset:-19px}#sos:after{inset:-20px}
+nav{background:var(--canvas)}nav button,#menu{font-size:12px;font-weight:500}nav [aria-current=page]{color:var(--blue);background:transparent;box-shadow:none}
+#circle-shortcut{margin-top:13px;border-radius:16px;font-size:12px}#circle-shortcut small{font-size:10px}
+#message{font-size:21px;max-width:340px;line-height:1.4}
+#radar{display:none;position:relative;width:270px;height:270px;place-items:center}
+#radar i{position:absolute;inset:10px;border:1px dashed var(--paper);border-radius:50%;animation:ripple 3s ease-out infinite}
+#radar i:nth-child(2){inset:28px;animation-delay:.7s}#radar i:nth-child(3){inset:45px;animation-delay:1.4s}
+#radar span{display:grid;place-items:center;width:138px;height:138px;border-radius:50%;font-size:30px;font-weight:600;background:radial-gradient(circle at 50% 45%,var(--peach),var(--sos-coral));color:var(--paper);box-shadow:0 0 0 15px var(--paper),0 0 10px 19px var(--line)}
+:is([data-phase=waiting],[data-phase=escalating],[data-phase=sending]) #radar{display:grid}
+:is([data-phase=waiting],[data-phase=escalating],[data-phase=sending]){background:radial-gradient(ellipse at 45% 63%,var(--peach),color-mix(in srgb,var(--gold) 45%,var(--paper)) 36%,var(--paper) 73%)!important;min-height:390px!important}
+:is([data-phase=waiting],[data-phase=escalating],[data-phase=sending]) #emblem{display:none}
+#tutorial{text-align:center;min-height:60svh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px}
+#tutorial ol{text-align:left;font-size:13px}#tutorial h1{font-size:24px}
+#continue,#auth-submit{border-radius:28px;background:var(--sky)!important;color:var(--ink)!important;min-width:160px}
+@media(max-width:680px){main{padding:8px 13px}nav{left:12px;right:12px;bottom:7px;border:0;border-radius:18px;padding:7px 4px max(7px,env(safe-area-inset-bottom))}header{height:54px}#focus{min-height:260px}#intro h1{font-size:22px}#sos{width:min(45vw,176px);min-height:min(45vw,176px)}}
