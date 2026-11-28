@@ -112,3 +112,39 @@ nav{background:var(--canvas)}nav button,#menu{font-size:12px;font-weight:500}nav
 #tutorial ol{text-align:left;font-size:13px}#tutorial h1{font-size:24px}
 #continue,#auth-submit{border-radius:28px;background:var(--sky)!important;color:var(--ink)!important;min-width:160px}
 @media(max-width:680px){main{padding:8px 13px}nav{left:12px;right:12px;bottom:7px;border:0;border-radius:18px;padding:7px 4px max(7px,env(safe-area-inset-bottom))}header{height:54px}#focus{min-height:260px}#intro h1{font-size:22px}#sos{width:min(45vw,176px);min-height:min(45vw,176px)}}
+#sos small{letter-spacing:normal;word-spacing:.08em;line-height:1.4;font-size:12px;margin-top:4px}
+#emergencies{border:0;padding:0;margin:16px 0 0}#emergencies legend{font-weight:600;margin-bottom:8px}
+.types{display:flex;flex-wrap:wrap;gap:5px}.types label{position:relative;cursor:pointer}.types input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.types span{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:30px;min-height:48px;padding:4px 9px;font-size:12px}.types svg{width:24px;height:24px;border-radius:50%;padding:4px;background:var(--mint);stroke:var(--ink);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}.types label:nth-child(3n+2) svg{background:var(--peach)}.types label:nth-child(3n) svg{background:var(--lilac)}.types input:checked+span,.types input:focus-visible+span{outline:2px solid var(--blue);background:var(--canvas)}#other-note{margin-top:8px}
+#signal-copy{font-size:14px;line-height:1.65;margin:0 auto 10px;max-width:32ch;overflow-wrap:anywhere}#radar{max-width:100%;isolation:isolate}#radar>i{animation:signal-wave 2.8s ease-out infinite}#radar>i:nth-child(2){animation-delay:-.9s}#radar>i:nth-child(3){animation-delay:-1.8s}@keyframes signal-wave{from{transform:scale(.82);opacity:.95}to{transform:scale(1.15);opacity:.25}}
+#orbit-members{position:absolute;inset:0;pointer-events:none}#orbit-members b{position:absolute;left:0;top:7%;display:grid;justify-items:center;max-width:28%;font-size:10px;overflow-wrap:anywhere}#orbit-members b:nth-child(2){left:auto;right:0}#orbit-members b:nth-child(3){top:auto;bottom:4%}#orbit-members b:nth-child(4){left:auto;right:0;top:auto;bottom:4%}#orbit-members b i{display:grid;place-items:center;position:static;width:28px;height:28px;border-radius:50%;border:2px solid var(--paper);background:var(--ink);color:var(--paper);font-style:normal;animation:none}
+@media(prefers-reduced-motion:reduce){#radar>i{animation:none}}
+#focus .signal-flow{display:none}
+#focus:is([data-phase=waiting],[data-phase=escalating],[data-phase=sending]){align-content:start;gap:10px;padding-top:30px}
+#focus:is([data-phase=waiting],[data-phase=escalating],[data-phase=sending]) #radar{margin:12px auto}
+
+/* Keep the ready screen proportional to the available phone height. */
+@media (max-width:680px){
+  main:has(#home-shell:not([hidden]) #emergencies:not([hidden])){
+    min-height:0;
+    padding:4px 12px calc(78px + env(safe-area-inset-bottom));
+    margin-bottom:0;
+  }
+  #home-shell:has(#emergencies:not([hidden])) #intro{padding:8px 0 12px}
+  #intro .kit{width:clamp(76px,24vw,108px)}
+  #intro p{margin:4px 0 0}
+  #focus[data-phase=ready]:has(#sos:not([hidden])){
+    min-height:clamp(172px,30svh,260px);
+    padding:20px 8px;
+    gap:0;
+  }
+  #focus[data-phase=ready] #loc-status:empty{display:none}
+  #sos{width:clamp(128px,21svh,172px);min-height:0}
+  #emergencies{min-inline-size:0;margin-top:10px}
+  #emergencies legend{margin-bottom:3px}
+  .types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px}
+  .types label{display:flex;align-items:center;min-height:48px}
+  .types span{padding:3px 5px;gap:4px;min-height:36px;line-height:1.15}
+  .types svg{flex:none;width:22px;height:22px}
+  /* My circle is already a permanent destination in the bottom bar. */
+  #home-shell:has(#emergencies:not([hidden])) #circle-shortcut{display:none}
+}

@@ -32,8 +32,10 @@ EMSCRIPTEN_BINDINGS(lens_core) {
   value_object<Result>("Result").field("ok", &Result::ok).field("error", &Result::error).field("request", &Result::request);
   emscripten::function("rankDirectory", &ranked);
   class_<Core>("Core").constructor<>().function("create", &Core::create)
-    .function("createCircle", &Core::createCircle).function("homeLabel",&Core::homeLabel).function("avatarState",&Core::avatarState).function("tick",&Core::tick).function("eligible",&Core::eligible).function("waitingLabel",&Core::waitingLabel).function("registration",&Core::registration).function("circleChange",&Core::circleChange).function("acceptNotified",&Core::acceptNotified).function("canAdd",&Core::canAdd).function("validCircle", &Core::validCircle)
+    .function("createCircle", &Core::createCircle).function("homeLabel",&Core::homeLabel).function("avatarState",&Core::avatarState).function("current",&Core::current).function("tick",&Core::tick).function("eligible",&Core::eligible).function("waitingLabel",&Core::waitingLabel).function("registration",&Core::registration).function("circleChange",&Core::circleChange).function("acceptNotified",&Core::acceptNotified).function("canAdd",&Core::canAdd).function("validCircle", &Core::validCircle)
     .function("memberState", &Core::memberState).function("receive", &Core::receive)
+    .function("validEmergency", &Core::validEmergency)
+    .function("canCancel", &Core::canCancel)
     .function("transition", &Core::transition).function("accept", &Core::accept)
     .function("acknowledge", &Core::acknowledge).function("inspect", &Core::inspect).function("sameIntent", &Core::sameIntent);
 }

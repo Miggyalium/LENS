@@ -75,7 +75,7 @@ Result Core::create(const std::string& entropy, const std::string& sender,
 }
 bool Core::validCircle(const std::string& list) const {
   const auto ids = members(list);
-  if (ids.empty() || ids.size() > 4) return false;
+  if (ids.size() > 4) return false;
   for (auto it = ids.begin(); it != ids.end(); ++it)
     if (!identifier(*it) || std::find(ids.begin(), it, *it) != it) return false;
   return true;
@@ -94,7 +94,12 @@ std::string Core::avatarState(const Request& r,const std::string& notified,const
   const size_t count=notified.empty()?0:members(notified).size();
   return winner.empty() && count<order.size() && actor==order[count] ? "Next":"Waiting";
 }
+bool Core::current(const Request& r,double created,double now) const {
+  constexpr double activeWindowMs = 30 * 60 * 1000;
+  return inspect(r).ok && created > 0 && now >= created-60000 && now-created < activeWindowMs;
+}
 std::string Core::homeLabel(const Request& r,const std::string& notified,const std::string& viewer,const std::string& winner,double sinceAlert) const {
+  if(!inspect(r).ok || (r.state!="Submitted" && r.state!="Received" && r.state!="Accepted")) return "Idle";
   if(!winner.empty()) return viewer==r.senderId || viewer==winner ? "Responder accepted":"Already accepted";
   if(viewer!=r.senderId) return "Incoming SOS";
   if(sinceAlert>=0 && sinceAlert<1500)
@@ -102,6 +107,7 @@ std::string Core::homeLabel(const Request& r,const std::string& notified,const s
   return waitingLabel(r,notified);
 }
 std::string Core::waitingLabel(const Request& r,const std::string& notified) const {
+  if(!inspect(r).ok || (r.state!="Submitted" && r.state!="Received" && r.state!="Accepted")) return "Idle";
   if(r.hasAck) return "Responder accepted";
   if(notified.empty()) return "Signal sent";
   return notified==r.circle ? "No one has accepted yet" : "Waiting for responders";
@@ -159,8 +165,12 @@ Result Core::receive(const Request& input, const std::string& actor) const {
   return result;
 }
 Result Core::inspect(const Request& r) const {
-  if (!r.circle.empty() && (!validCircle(r.circle) || members(r.circle).front() != r.responderId ||
-      memberIndex(r, r.senderId) >= 0 || r.receipts >= (1u << members(r.circle).size()))) return fail("INVALID_CIRCLE", r);
+  if (!r.circle.empty()) {
+    const auto ids = members(r.circle);
+    if (!validCircle(r.circle) || ids.front() != r.responderId ||
+        std::find(ids.begin(), ids.end(), r.senderId) != ids.end() ||
+        r.receipts >= (1u << ids.size())) return fail("INVALID_CIRCLE", r);
+  }
   if (!baseValid(r)) return fail("INVALID_REQUEST", r);
   if ((r.state == "Accepted") != r.hasAck) return fail("INVALID_ACK_STATE", r);
   if (r.hasAck) {
@@ -178,6 +188,17 @@ Result Core::inspect(const Request& r) const {
   }
   return success(r);
 }
+bool Core::validEmergency(const std::string& category, const std::string& note) const {
+  if (category == "Others") return note.size() <= 640;
+  return note.empty() && (category == "Medical" || category == "Fire" ||
+    category == "Natural disaster" || category == "Accident" ||
+    category == "Violence" || category == "Rescue");
+}
+
+bool Core::canCancel(const Request& request, const std::string& actor) const {
+  return actor == request.senderId && (request.state == "Submitted" || request.state == "Received") && inspect(request).ok;
+}
+
 Result Core::transition(const Request& input, const std::string& event) const {
   auto valid = inspect(input); if (!valid.ok) return valid;
   Request r = input;

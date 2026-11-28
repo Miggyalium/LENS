@@ -16,7 +16,7 @@ struct Ack {
   double acceptedAt = 0, distanceKm = -1, etaMinutes = -1, speedKmh = 0;
 };
 struct Request {
-  std::string id, senderId, responderId, state;
+  std::string id, senderId, responderId, state = "Idle";
   std::string circle; // Ordered comma-separated identifiers; commas are invalid in member IDs.
   unsigned receipts = 0;
   Location location;
@@ -35,6 +35,7 @@ class Core {
                 const std::string& responder, const Location& location) const;
   Result createCircle(const std::string& entropy, const std::string& sender, const std::string& members, const Location& location) const;
   bool validCircle(const std::string& members) const;
+  bool current(const Request&, double created, double now) const;
   std::string tick(const Request&, const std::string& notified, double last, double now) const;
   std::string avatarState(const Request&,const std::string& notified,const std::string& actor,const std::string& winner) const;
   std::string homeLabel(const Request&,const std::string& notified,const std::string& viewer,const std::string& winner,double sinceAlert) const;
@@ -46,6 +47,8 @@ class Core {
   bool canAdd(const std::string& owner, const std::string& list, const std::string& member) const;
   Result receive(const Request& request, const std::string& actor) const;
   std::string memberState(const Request& request, const std::string& actor) const;
+  bool validEmergency(const std::string& category, const std::string& note) const;
+  bool canCancel(const Request& request, const std::string& actor) const;
   Result transition(const Request& request, const std::string& event) const;
   Result accept(const Request& request, const std::string& actor,
                 const Location& responderLocation, const std::string& mode,

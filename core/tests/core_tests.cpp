@@ -104,5 +104,16 @@ int main() {
   check(c.tick(one,"",0,1)=="a" && c.tick(one,"a",1,99999).empty(),"one member waits");
   check(!c.acceptNotified(delivered,"a","b",user,"walking",1).ok,"unnotified cannot accept");
   check(c.circleChange("sender","a","x","a,b",true)=="INVALID_CIRCLE","registered responders only");
+  Request idle;
+  check(idle.state=="Idle" && c.tick(idle,"",0,1).empty(),"idle no tick action");
+  check(c.waitingLabel(idle,"")=="Idle" && c.homeLabel(idle,"","sender","",0)=="Idle","idle has no incident label");
+  check(!c.current(delivered,100,1800100) && c.current(delivered,100,101),"stale boundary");
+  check(c.waitingLabel(circle.request,"a,b,c")=="Idle","unsent cannot exhaust circle");
+  check(c.canCancel(one,"sender") && c.canCancel(c.receive(one,"a").request,"sender"),"sender can withdraw an open SOS");
+  check(!c.canCancel(one,"a") && !c.canCancel(idle,"sender"),"only sender of active SOS can cancel");
+  check(!c.canCancel(c.accept(one,"a",user,"walking",100).request,"sender"),"acceptance closes cancellation");
+  check(!c.validEmergency("","") && !c.validEmergency("invalid",""),"SOS needs an emergency type");
+  check(c.validEmergency("Others","") && c.validEmergency("Others","Trapped upstairs"),"optional other reason");
+  check(c.validEmergency("Medical","") && !c.validEmergency("Medical","old note"),"standard category");
   std::cout << "PASS: " << checks << " C++ checks\n";
 }
