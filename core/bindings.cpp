@@ -37,7 +37,9 @@ EMSCRIPTEN_BINDINGS(lens_core) {
     .function("validEmergency", &Core::validEmergency)
     .function("canCancel", &Core::canCancel)
     .function("closeAction", &Core::closeAction).function("close", &Core::close)
-    .function("validUsername", &Core::validUsername).function("loginEmail", &Core::loginEmail)
+    .function("validUsername", &Core::validUsername)
+    .function("canShare", &Core::canShare).function("shareDue", &Core::shareDue).function("liveFresh", &Core::liveFresh)
+    .function("rerouteNeeded", &Core::rerouteNeeded).function("remainingKm", &Core::remainingKm).function("travelMinutes", &Core::travelMinutes).function("loginEmail", &Core::loginEmail)
     .function("transition", &Core::transition).function("accept", &Core::accept)
     .function("acknowledge", &Core::acknowledge).function("inspect", &Core::inspect).function("sameIntent", &Core::sameIntent);
 }

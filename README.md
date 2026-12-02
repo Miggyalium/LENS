@@ -28,6 +28,8 @@ Passwords are in the local, Git-ignored `.env.demo-accounts` file. It is exclude
 
 **Username sign-in.** Supabase Auth needs an email, so C++ (`Core::loginEmail`) maps a username such as `mara_01` to the private address `mara_01@example.com`. Auth's unique email constraint keeps usernames unique (case-insensitive). Typing a full email still works. Usernames are 3 to 24 lowercase letters, digits, dots, dashes or underscores. Because these addresses receive no mail, turn **off** Authentication → Sign In / Providers → Email → **Confirm email**. Otherwise new accounts cannot finish sign-up. There is no password reset by email for username accounts.
 
+**Live route (run `supabase/live.sql` once).** After acceptance, the accepting responder's phone shares its position every 5 seconds into `responder_positions`, readable only by that responder and the sender, and deleted with the SOS. Both sides see an in-app Leaflet map with OpenStreetMap tiles and a road route from the free FOSSGIS/OSRM routers (`web/live-map.js`). C++ decides who may share, how often, when to reroute, and the arrival time (router time when believable for the travel mode, otherwise road distance at the assumed speed, otherwise straight-line). If routing fails, the straight-line estimate is shown. Sending and accepting never wait for the map. No traffic data. Tiles and routers are free community services meant for light demo use, and the map shows the required OpenStreetMap credit.
+
 **Tips.** First-aid tips (sender, while waiting) and rescue tips (responder) are general guidance in `web/tips.js`, not medical advice.
 
 ## Deploy the static website on Vercel

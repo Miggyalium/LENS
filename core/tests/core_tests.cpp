@@ -130,5 +130,17 @@ int main() {
   check(c.loginEmail("  Mara_01 ")=="mara_01@example.com","username maps to a private sign-in address");
   check(c.loginEmail("Lens.Sender@Example.com")=="lens.sender@example.com","email sign-in still works");
   check(c.loginEmail("").empty() && c.loginEmail("bad name").empty() && c.loginEmail("a@b").empty() && c.loginEmail("a@@b.com").empty(),"invalid sign-in rejected");
+  check(c.canShare(taken,"a") && !c.canShare(taken,"sender") && !c.canShare(one,"a") && !c.canShare(done.request,"a"),"only the accepting responder shares, and only while accepted");
+  check(c.shareDue(taken,"a",0,10) && !c.shareDue(taken,"a",1000,5999) && c.shareDue(taken,"a",1000,6000),"share every five seconds");
+  check(!c.shareDue(done.request,"a",0,10),"sharing stops when the request closes");
+  check(c.liveFresh(1000,60999) && !c.liveFresh(1000,61000) && !c.liveFresh(0,10),"stale live position");
+  auto moved=responder; moved.lat+=0.0005;
+  check(c.rerouteNeeded(Location{},responder,0,1) && !c.rerouteNeeded(responder,responder,1000,2000) && c.rerouteNeeded(responder,moved,1000,2000) && c.rerouteNeeded(responder,responder,1000,31000),"reroute after 50 m or 30 s");
+  check(!c.rerouteNeeded(responder,Location{},1000,99999),"no route without a position");
+  check(std::abs(c.remainingKm(taken,responder,1.6)-1.6)<1e-9 && std::abs(c.remainingKm(taken,responder,-1)-distanceKm(user,responder))<1e-9,"road distance or straight-line fallback");
+  check(c.travelMinutes(taken,responder,"vehicle",1.6,4.2)==5,"believable router time is used");
+  check(c.travelMinutes(taken,responder,"vehicle",1.6,0.1)==4 && c.travelMinutes(taken,responder,"walking",1.6,1)==20,"implausible router time falls back to assumed speed");
+  check(c.travelMinutes(taken,responder,"vehicle",-1,-1)==std::ceil(distanceKm(user,responder)/kVehicleKmh*60),"no route uses straight-line estimate");
+  check(c.travelMinutes(taken,Location{},"vehicle",1,1)==-1 && c.travelMinutes(taken,responder,"teleport",1,1)==-1,"no estimate without location or mode");
   std::cout << "PASS: " << checks << " C++ checks\n";
 }

@@ -17,6 +17,7 @@
     "esbuild": "0.28.2"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.49.8"
+    "@supabase/supabase-js": "2.49.8",
+    "leaflet": "1.9.4"
   }
 }

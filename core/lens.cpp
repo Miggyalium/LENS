@@ -210,6 +210,40 @@ Result Core::close(const Request& r, const std::string& actor) const {
   Request closed = r; closed.state = "Resolved";
   return success(closed);
 }
+bool Core::canShare(const Request& r, const std::string& actor) const {
+  return r.state == "Accepted" && r.hasAck && r.ack.responderId == actor && inspect(r).ok;
+}
+bool Core::shareDue(const Request& r, const std::string& actor, double lastSent, double now) const {
+  return canShare(r, actor) && std::isfinite(now) && (lastSent <= 0 || !std::isfinite(lastSent) || now - lastSent >= kLiveShareMs);
+}
+bool Core::liveFresh(double capturedAt, double now) const {
+  return std::isfinite(capturedAt) && std::isfinite(now) && capturedAt > 0 && now - capturedAt < kLiveStaleMs && capturedAt - now < 60000;
+}
+bool Core::rerouteNeeded(const Location& from, const Location& now, double routedAt, double time) const {
+  if (!validLocation(now)) return false;
+  if (!validLocation(from) || !std::isfinite(routedAt) || routedAt <= 0) return true;
+  return distanceKm(from, now) >= kRerouteKm || time - routedAt >= kRerouteMs;
+}
+double Core::remainingKm(const Request& r, const Location& from, double roadKm) const {
+  if (!validLocation(from) || !validLocation(r.location)) return -1;
+  return std::isfinite(roadKm) && roadKm >= 0 && roadKm < 20000 ? roadKm : distanceKm(r.location, from);
+}
+// Road routes give distance and the router's travel time. The router time is used only when
+// its implied speed is believable for the travel mode; otherwise the assumed speed applies.
+double Core::travelMinutes(const Request& r, const Location& from, const std::string& mode,
+                           double roadKm, double routerMinutes) const {
+  const double kmh = speed(mode);
+  const double km = remainingKm(r, from, roadKm);
+  if (!kmh || km < 0) return -1;
+  if (km == 0) return 0;
+  const bool road = std::isfinite(roadKm) && roadKm >= 0 && roadKm == km;
+  if (road && std::isfinite(routerMinutes) && routerMinutes > 0) {
+    const double implied = km / (routerMinutes / 60);
+    const double low = mode == "walking" ? 1 : 3, high = mode == "walking" ? 10 : 130;
+    if (implied >= low && implied <= high) return std::ceil(routerMinutes);
+  }
+  return std::ceil(km / kmh * 60);
+}
 bool Core::validUsername(const std::string& name) const {
   return name.size() >= 3 && name.size() <= 24 && std::isalnum(static_cast<unsigned char>(name.front())) &&
     std::all_of(name.begin(), name.end(), [](unsigned char c) {

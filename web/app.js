@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
 import {TIPS,CATEGORIES} from './tips.js';
+import {createMap,fetchRoute} from './live-map.js';
 
 const db=createClient(LENS_URL,LENS_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=id=>document.getElementById(id);
@@ -10,6 +11,8 @@ let initiated="",restoring=true;
 let sending=false,lastEvent=0,checking=false;
 let core,profile,page='home',signup=false,busy=false,channel,live=false,revision=0;
 let closedHere=false;
+// Live tracking state: own fix (responder), shared fix (sender), route and map.
+let liveFix=null,liveRow=null,lastShared=0,watchId=null,shareTimer=null,liveMap=null,liveFor='',route={from:null,at:0,km:-1,min:-1,coords:null,pending:false};
 let recentAlert=0,guideCategory='Medical',lastSeen=null,warm=null,warming=null,incomingId='';
 let notified=[];
 let people=[],circle=[],request=null,row=null, directoryOrigin=sample(),tutorial=false;
@@ -71,21 +74,14 @@ function render(){
  renderTips();
  $('accept').hidden=!request||!responder()||won;$('accept').disabled=busy||!core;
  $('location-strip').textContent=$('location-mode').value==='sample'?'⌖ Sample location':'⌖ Device location';
- const loc=won?request?.ack?.location:responder()?request?.location:null;
- $('position').hidden=!loc?.available||(won&&!request?.hasAck);
- $('arrival').hidden=!request?.hasAck||request.ack.etaMinutes<0;
- if(!$('arrival').hidden)$('eta').textContent='Arrives in ~'+request.ack.etaMinutes+' min';
- if(!$('position').hidden){
-  $('coordinates').textContent=loc.lat.toFixed(5)+', '+loc.lon.toFixed(5);
-  $('position-label').textContent=(loc.source==='sample'?'Sample · ':'')+(won?'Location when accepted':'Sender location');
-  $('map-link').href='https://www.google.com/maps?q='+loc.lat+','+loc.lon;
-  const dx=(((loc.lon-request.location.lon+540)%360)-180)*Math.cos(loc.lat*Math.PI/180),dy=request.location.lat-loc.lat;
-  const scale=Math.min(140/Math.max(.001,Math.abs(dx)),70/Math.max(.001,Math.abs(dy)));
-  const x=dx*scale/2,y=dy*scale/2;
-  for(const [id,cx,cy] of [['map-point',100-x,50-y],['responder-point',100+x,50+y]]){$(id).setAttribute('cx',cx);$(id).setAttribute('cy',cy);}
-  for(const [k,v] of Object.entries({x1:100-x,y1:50-y,x2:100+x,y2:50+y}))$('route').setAttribute(k,v);
-  $('plot').classList.toggle('two-points',won);
+ const showMap=!!request&&(won?request.hasAck:responder());
+ $('position').hidden=!showMap;
+ if(showMap){
+  $('coordinates').textContent=(request.location.source==='sample'?'Sample · ':'')+'Help needed at '+request.location.lat.toFixed(5)+', '+request.location.lon.toFixed(5);
+  $('position-label').textContent=won?'Live route':'Sender location';
  }
+ updateLive();
+ const loc=won?(responderPoint()||request?.ack?.location):null;
  $('loc-status').textContent=won&&request?.hasAck&&!loc?.available?'Location off':'';
  $('role').textContent=profile.display_name;$('connection').textContent=live?'Live updates':'Checking updates';
  $('reset').hidden=responder();$('travel-control').hidden=!responder();
@@ -135,6 +131,68 @@ function renderGuide(){
  $('guide-heading').textContent=guideCategory;
  steps($('guide-list'),TIPS[guideCategory][rescue?'rescue':'self']);
 }
+function responderPoint(){
+ if(!request?.hasAck)return null;
+ const own=responder()&&request.ack.responderId===profile.id;
+ const latest=own?liveFix:liveRow?.id===request.id?liveRow:null;
+ return latest?.available?latest:request.ack.location?.available?request.ack.location:null;
+}
+function resetLive(){
+ stopSharing();liveFor='';route={from:null,at:0,km:-1,min:-1,coords:null,pending:false};
+ if(liveMap){liveMap.destroy();liveMap=null;}
+}
+// The map, route and live arrival time render after acceptance and never gate SOS or Accept.
+function updateLive(){
+ const visible=!$('position').hidden;
+ if(!visible||!request){if(liveMap||liveFor)resetLive();$('arrival').hidden=true;return;}
+ if(liveFor!==request.id){resetLive();liveFor=request.id;}
+ if(responder()&&core.engine.canShare(request,profile.id))startSharing();else stopSharing();
+ const from=responderPoint(),now=Date.now();
+ if(from&&!route.pending&&core.engine.rerouteNeeded(route.from||empty(),from,route.at,now)){
+  route.pending=true;const id=request.id,to=request.location,mode=request.ack.mode,origin={...from};
+  fetchRoute(origin,to,mode).then(r=>{if(liveFor!==id)return;route={from:origin,at:Date.now(),km:r?r.km:-1,min:r?r.minutes:-1,coords:r?.coords||null,pending:false};})
+   .catch(()=>{route.pending=false;}).finally(()=>{route.pending=false;if(liveFor===id)render();});
+ }
+ const shared=responder()?liveFix:liveRow?.id===request.id?liveRow:null, fresh=!!shared&&core.engine.liveFresh(shared.capturedAt,now);
+ try{if(!liveMap)liveMap=createMap($('live-map'));liveMap.show({to:request.location,from,coords:route.coords,live:fresh});}
+ catch(e){$('error-detail').textContent='Map unavailable: '+e.message;}
+ const minutes=from&&request.hasAck?core.engine.travelMinutes(request,from,request.ack.mode,route.coords?route.km:-1,route.coords?route.min:-1):-1;
+ $('arrival').hidden=minutes<0;
+ if(minutes>=0){
+  $('eta').textContent=minutes<1?'Arriving now':'Arrives in ~'+minutes+' min';
+  const km=core.engine.remainingKm(request,from,route.coords?route.km:-1);
+  $('route-detail').textContent=(route.coords?km.toFixed(1)+' km by road':'Straight-line, '+km.toFixed(1)+' km')+(request.ack.mode==='walking'?' · walking':' · vehicle');
+ }
+ const ago=shared?Math.max(0,Math.round((now-shared.capturedAt)/1000)):-1;
+ $('live-status').textContent=!request.hasAck?'':shared?(fresh?'● Live · '+ago+' s ago':'Last update '+Math.round(ago/60)+' min ago'):'Location when accepted';
+ $('live-status').dataset.live=String(fresh);
+}
+function startSharing(){
+ if(shareTimer)return;
+ const mode=$('location-mode').value;
+ if(mode==='live'&&navigator.geolocation)watchId=navigator.geolocation.watchPosition(p=>{
+  liveFix={available:true,lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,capturedAt:p.timestamp,source:'live'};shareTick();
+ },()=>{}, {enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+ shareTimer=setInterval(shareTick,1000);shareTick();
+}
+function stopSharing(){
+ if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+ clearInterval(shareTimer);watchId=null;shareTimer=null;liveFix=null;lastShared=0;
+}
+async function shareTick(){
+ if(!request||!profile||!core.engine.canShare(request,profile.id)){stopSharing();return;}
+ if($('location-mode').value==='sample')liveFix=sample(true);
+ if(!liveFix||!core.engine.shareDue(request,profile.id,lastShared,Date.now()))return;
+ lastShared=Date.now();const fix=liveFix;
+ const {error}=await db.from('responder_positions').upsert({request_id:request.id,responder_id:profile.id,sender_id:request.senderId,lat:fix.lat,lon:fix.lon,accuracy:fix.accuracy>=0?fix.accuracy:null,source:fix.source,captured_at:new Date(fix.capturedAt).toISOString()},{onConflict:'request_id'});
+ if(error)$('error-detail').textContent='Live share: '+error.message;
+ if(page==='home')render();
+}
+async function fetchLive(id){
+ const {data,error}=await db.from('responder_positions').select('lat,lon,accuracy,source,captured_at').eq('request_id',id).maybeSingle();
+ if(error)return undefined;
+ return data?{available:true,lat:data.lat,lon:data.lon,accuracy:data.accuracy??-1,capturedAt:Date.parse(data.captured_at),source:data.source}:null;
+}
 async function editCircle(id,add){
  if(core.engine.circleChange(profile.id,circle.join(','),id,people.map(p=>p.id).join(','),add)==='INVALID_CIRCLE')throw Error('Choose up to four different responders.');
  const table=db.from('circle_members');
@@ -171,16 +229,18 @@ async function refresh(){
    if(ack)r=core.call('acknowledge',r,ack.ack);
   }
  }
+ const liveData=r?.hasAck&&!responder()?await fetchLive(r.id):undefined;
  if(seq!==revision||profile?.id!==uid)return;
  if(lastSeen&&!active&&lastSeen.uid===uid&&!closedHere&&!requests.data.some(x=>x.id===lastSeen.id))notify(!responder()?'Your responder marked the response finished. You are back at the start.':lastSeen.mine?'The sender confirmed you arrived. Request closed.':'The sender closed this SOS.');
  closedHere=false;lastSeen=active?{id:active.id,mine:active.accepted_by===uid,uid}:null;
  if(responder()&&active&&!active.accepted_by&&incomingId!==active.id){incomingId=active.id;navigator.vibrate?.([180,80,180]);warmLocation(true);}
- notified=alerts.map(a=>a.responder_id);people=contacts;circle=members.map(m=>m.responder_id);row=active||null;request=r;
+ notified=alerts.map(a=>a.responder_id);people=contacts;circle=members.map(m=>m.responder_id);row=active||null;request=r;if(liveData!==undefined)liveRow=liveData&&{...liveData,id:r.id};
  if(r&&!responder())directoryOrigin=r.location;
  render();
 }
 function subscribe(){
  channel=db.channel('lens-'+profile.id);
+ channel.on('postgres_changes',{event:'*',schema:'public',table:'responder_positions'},()=>{const id=request?.hasAck&&!responder()&&request.id;if(id)fetchLive(id).then(d=>{if(d!==undefined&&request?.id===id){liveRow=d&&{...d,id};render();}});});
  for(const table of ['sos_requests','request_receipts','request_recipients'])channel.on('postgres_changes',{event:'*',schema:'public',table},()=>{lastEvent=Date.now();refresh().catch(e=>notify(e.message));});
  channel.subscribe(s=>{live=s==='SUBSCRIBED';render();if(live)refresh().catch(e=>notify(e.message));});
 }
@@ -308,7 +368,7 @@ $('auth-form').onsubmit=e=>{e.preventDefault();action(async()=>{
 });};
 function authMode(next){signup=next;$('login').dataset.mode=signup?'signup':'signin';$('signup-fields').hidden=!signup;$('display-name').required=signup;
  $('tab-signin').setAttribute('aria-selected',String(!signup));$('tab-signup').setAttribute('aria-selected',String(signup));
- $('auth-title').textContent=signup?'Create your account':'Welcome back';
+ $('auth-title').textContent=signup?'Create your account':'Log in';
  $('auth-sub').textContent=signup?'Pick a unique username. No email needed.':'Sign in with your username to reach your circle.';
  $('password').autocomplete=signup?'new-password':'current-password';
  $('auth-submit').textContent=signup?'Create account':'Sign in';$('auth-mode').textContent=signup?'Have an account? Sign in':'New here? Create account';
@@ -318,7 +378,7 @@ $('auth-mode').onclick=()=>authMode(!signup);$('tab-signin').onclick=()=>authMod
 $('menu').onclick=()=>$('settings').showModal();$('close').onclick=()=>$('settings').close();
 function about(open){$('options').hidden=open;$('about-page').hidden=!open;$('panel-title').textContent=open?'About LENS':'Settings';}
 $('about').onclick=()=>about(true);$('back').onclick=()=>about(false);$('settings').onclose=()=>about(false);
-$('leave').onclick=()=>action(async()=>{checked(await db.auth.signOut({scope:'local'}));localStorage.removeItem('lens-signed-in');clearEmergency();clearInterval(timer);++revision;
+$('leave').onclick=()=>action(async()=>{resetLive();checked(await db.auth.signOut({scope:'local'}));localStorage.removeItem('lens-signed-in');clearEmergency();clearInterval(timer);++revision;
  if(channel)await db.removeChannel(channel);
  sessionStorage.removeItem('lens-pending-'+profile.id);profile=null;request=null;row=null;circle=[];people=[];notified=[];initiated='';page='home';tutorial=false;authMode(false);lastSeen=null;incomingId='';warm=null;directoryOrigin=sample();recentAlert=0;lastEvent=0;live=false;channel=null;$('settings').close();$('auth-form').reset();$('login').hidden=false;render();});
 $('home').onclick=()=>navigate('home');

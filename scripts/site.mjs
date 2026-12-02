@@ -11,6 +11,8 @@ if (!key.startsWith('sb_publishable_')) {
 await mkdir('dist/build',{recursive:true});
 await cp('web','dist',{recursive:true,filter:p=>!p.endsWith('app.js')&&!p.endsWith('core-adapter.js')});
 for(const name of ['lens.mjs','lens.wasm']) await cp('build/'+name,'dist/build/'+name);
+// Map styles ship with the site; tiles and routes load only after acceptance.
+await cp('node_modules/leaflet/dist/leaflet.css','dist/leaflet.css');
 const options={entryPoints:['web/app.js'],bundle:true,outfile:'dist/app.js',format:'esm',minify:true,external:['/build/lens.mjs'],define:{'LENS_URL':JSON.stringify(url),'LENS_KEY':JSON.stringify(key)}};
 await build(options);
 if(process.argv.includes('--serve')){

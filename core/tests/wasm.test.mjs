@@ -20,5 +20,7 @@ test('real compiled C++ module performs SOS, acceptance, acknowledgment, and ETA
   assert.ok(closed.ok && closed.request.state === 'Resolved');
   assert.equal(c.closeAction(a.request, 'responder-1'), 'Response finished');
   assert.equal(c.loginEmail('Mara_01'), 'mara_01@example.com');
+  assert.ok(c.canShare(a.request, 'responder-1'));
+  assert.equal(c.travelMinutes(a.request, { ...loc, lat: 10.7794, lon: 122.5489 }, 'vehicle', 1.6, 4.2), 5);
   c.delete();
 });

@@ -29,6 +29,12 @@ struct Result {
   Request request;
 };
 inline constexpr double kEscalationWindowMs = 20000;
+// Live tracking after acceptance: share every 5 s, treat a fix older than 60 s as stale,
+// and ask the road router again only after 50 m of movement or 30 s.
+inline constexpr double kLiveShareMs = 5000;
+inline constexpr double kLiveStaleMs = 60000;
+inline constexpr double kRerouteKm = 0.05;
+inline constexpr double kRerouteMs = 30000;
 // Usernames sign in through a synthetic Supabase Auth address that never receives mail.
 inline constexpr const char* kUsernameDomain = "example.com";
 class Core {
@@ -55,6 +61,12 @@ class Core {
   std::string closeAction(const Request& request, const std::string& actor) const;
   Result close(const Request& request, const std::string& actor) const;
   bool validUsername(const std::string& name) const;
+  bool canShare(const Request& request, const std::string& actor) const;
+  bool shareDue(const Request& request, const std::string& actor, double lastSent, double now) const;
+  bool liveFresh(double capturedAt, double now) const;
+  bool rerouteNeeded(const Location& routedFrom, const Location& now, double routedAt, double time) const;
+  double remainingKm(const Request& request, const Location& from, double roadKm) const;
+  double travelMinutes(const Request& request, const Location& from, const std::string& mode, double roadKm, double routerMinutes) const;
   std::string loginEmail(const std::string& input) const;
   Result transition(const Request& request, const std::string& event) const;
   Result accept(const Request& request, const std::string& actor,

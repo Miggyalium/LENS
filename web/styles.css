@@ -253,7 +253,7 @@ summary{padding:12px 0}#settings #close{min-width:48px;border:0;font-size:22px}
   #radar{width:300px}
   .types span{font-size:13px;min-height:46px}
   /* While a request is open, the status leads and tips sit beside it. */
-  .home-grid:has(#intro[hidden]){grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);grid-template-areas:"focus tips" "focus side"}
+  .home-grid:has(#intro[hidden]){grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);grid-template-rows:auto 1fr;grid-template-areas:"focus tips" "focus side"}
   .home-grid:has(#intro[hidden]) #wait-tips{margin-top:0}
   .home-grid:has(#standby:not([hidden])){grid-template-areas:"side focus"}
   #standby h1{font-size:34px}#standby p{font-size:14px;max-width:380px}
@@ -265,3 +265,23 @@ summary{padding:12px 0}#settings #close{min-width:48px;border:0;font-size:22px}
   #auth-title{font-size:30px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Live route map (Leaflet + OpenStreetMap) */
+#position{width:100%;max-width:none;padding:10px;display:grid;gap:8px;text-align:left}
+.map-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+.map-head small{font-size:11px;font-weight:500}
+#live-status[data-live=true]{color:var(--mint);font-weight:600}
+#live-map{height:230px;border-radius:14px;overflow:hidden;background:var(--canvas);z-index:0}
+#coordinates{padding:0 4px;font-size:11px;font-variant-numeric:tabular-nums}
+.leaflet-container{font-family:Poppins,"Segoe UI",sans-serif}
+.leaflet-control-attribution{font-size:9px}
+.pin{display:grid;place-items:center}
+.pin i{position:absolute;inset:0;border-radius:50%;border:3px solid var(--paper);box-shadow:0 3px 10px color-mix(in srgb,var(--ink) 35%,transparent)}
+.pin b{position:relative;font-size:8px;font-weight:700;color:var(--paper);letter-spacing:.02em}
+.pin-sender i{background:var(--red)}
+.pin-responder i{background:var(--sky)}
+.pin-responder.is-live:after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--sky);animation:pulse 2s ease-out infinite;pointer-events:none}
+#arrival{width:100%;max-width:none;gap:10px}
+#arrival>span{display:grid;text-align:left}
+#route-detail{font-size:11px}
+@media (min-width:900px){#live-map{height:300px}}
