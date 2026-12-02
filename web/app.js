@@ -1,4 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
+import {TIPS,CATEGORIES} from './tips.js';
 
 const db=createClient(LENS_URL,LENS_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 const $=id=>document.getElementById(id);
@@ -8,7 +9,8 @@ let timer;
 let initiated="",restoring=true;
 let sending=false,lastEvent=0,checking=false;
 let core,profile,page='home',signup=false,busy=false,channel,live=false,revision=0;
-let recentAlert=0;
+let closedHere=false;
+let recentAlert=0,guideCategory='Medical',lastSeen=null,warm=null,warming=null,incomingId='';
 let notified=[];
 let people=[],circle=[],request=null,row=null, directoryOrigin=sample(),tutorial=false;
 const byId=id=>people.find(p=>p.id===id);
@@ -34,24 +36,27 @@ function render(){
  $('tutorial').hidden=restoring||!tutorial;$('login').hidden=restoring||tutorial||!!profile;
  const signed=!!profile&&!tutorial;
  document.querySelector('nav').hidden=!signed;
- for(const [name,id] of [['home','home-shell'],['circle','circle-page']]) $(id).hidden=!signed||page!==name;
+ for(const [name,id] of [['home','home-shell'],['circle','circle-page'],['guide','guide-page']]) $(id).hidden=!signed||page!==name;
  if(!signed)return;
  $('home-label').textContent=responder()?'Requests':'Home';
- for(const [name,id] of [['home','home'],['circle','circle-nav']]) $(id).setAttribute('aria-current',page===name?'page':'false');
+ for(const [name,id] of [['home','home'],['circle','circle-nav'],['guide','guide-nav']]) $(id).setAttribute('aria-current',page===name?'page':'false');
+ $('guide-label').textContent=responder()?'Rescue guide':'Tips';
  const won=!!row?.accepted_by, other=won&&responder()&&row.accepted_by!==profile.id;
  const waiting=responder()&&!request;
  const coreLabel=request?core.engine.homeLabel(request,notified.join(','),profile.id,row.accepted_by||'',recentAlert?performance.now()-recentAlert:-1):'';
  const status=sending?'Sending…':won?coreLabel+' · '+(byId(row.accepted_by)?.display_name||'Demo responder'):coreLabel||(waiting?'Waiting for SOS':'');
  if($('message').textContent!==status)$('message').textContent=status;
- $('focus').dataset.requestId=request?.id||'';
+ $('focus').dataset.requestId=request?.id||'';$('focus').dataset.role=responder()?'responder':'user';
  $('focus').dataset.phase=won?'accepted':sending?'sending':request?(responder()?'incoming':coreLabel==='Alerting next responder'?'escalating':'waiting'):'ready';
  $('emblem').hidden=!status;$('emblem').querySelector('use').setAttribute('href',won?'#i-check':'#i-signal');
  $('loading-mark').hidden=true;$('retry').hidden=true;
  const activeSignal=!responder()&&!won&&(sending||!!request);
  $('emergencies').hidden=!!request||responder()||sending;
  $('signal-copy').hidden=!activeSignal&&!(responder()&&row?.payload?.category&&!won);
- $('signal-copy').textContent=activeSignal?(sending?'Please stand by while your SOS is being sent.':'Your circle can see your location as each member is notified.'): [row?.payload?.category,row?.payload?.reason].filter(Boolean).join(' · ');
- $('radar').querySelector('span').textContent=notified.length?String(notified.length).padStart(2,'0'):'SOS';
+ const closing=request?core.engine.closeAction(request,profile.id):'';
+ $('signal-copy').hidden=$('signal-copy').hidden&&!closing;
+ $('signal-copy').textContent=activeSignal?(sending?'Please stand by while your SOS is being sent.':'Waiting for help, hold on. Your circle sees your location as each member is notified.'):closing&&!responder()?'Keep following the tips until your responder reaches you.':[row?.payload?.category,row?.payload?.reason].filter(Boolean).join(' · ');
+ $('radar-count').textContent=notified.length?String(notified.length):'';
  const orbit=$('orbit-members');
  const names=notified.map(id=>byId(id)?.display_name||'Responder');
  if(orbit.dataset.names!==JSON.stringify(names)){
@@ -61,6 +66,9 @@ function render(){
  $('intro').hidden=!!request||responder()||sending;$('sos').hidden=!!request||responder()||sending;$('sos').disabled=busy||!core;
  $('cancel-sos').hidden=!request||won||!core.engine.canCancel(request,profile.id);
  $('cancel-sos').disabled=busy;
+ $('close-sos').hidden=!closing;$('close-sos').disabled=busy;$('close-label').textContent=closing;
+ $('standby').hidden=!waiting;
+ renderTips();
  $('accept').hidden=!request||!responder()||won;$('accept').disabled=busy||!core;
  $('location-strip').textContent=$('location-mode').value==='sample'?'⌖ Sample location':'⌖ Device location';
  const loc=won?request?.ack?.location:responder()?request?.location:null;
@@ -83,6 +91,7 @@ function render(){
  $('reset').hidden=responder();$('travel-control').hidden=!responder();
  $('location-mode').querySelector('[value="unavailable"]').hidden=!responder();
  $('circle-shortcut').hidden=responder();$('circle-nav').hidden=responder();
+ if(page==='guide')renderGuide();
  $('circle-count').textContent=circle.length+' of 4 members';$('avatars').replaceChildren();
  for(const id of (request?.circle.split(',')||circle)){const badge=document.createElement('b');badge.className='avatar';badge.dataset.state=request?core.engine.avatarState(request,notified.join(','),id,row.accepted_by||''):'Ready';badge.title=badge.dataset.state;badge.setAttribute('aria-label',(byId(id)?.display_name||id)+' '+badge.dataset.state);badge.textContent=byId(id)?.display_name[0]||'•';$('avatars').append(badge);}
  if(page==='circle'&&core){
@@ -94,6 +103,37 @@ function render(){
    addRow($('suggestions'),p,km<0?'Location unknown':'~'+Math.round(km)+' km','Add',()=>editCircle(id,true));}
  }
  $('core-proof').textContent=core?Object.entries(core.counts).map(([k,v])=>k+' '+v).join(' · '):'Core unavailable';
+}
+function steps(list,items){
+ if(list.dataset.items===items.join('|'))return;
+ list.dataset.items=items.join('|');list.replaceChildren(...items.map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
+}
+// Tips follow the category chosen before sending: first aid for the sender, on-scene steps for the responder.
+function renderTips(){
+ const category=TIPS[row?.payload?.category]?row.payload.category:'Others';
+ const show=!!request&&(!responder()||!!row?.payload?.category);
+ $('wait-tips').hidden=!show;if(!show)return;
+ const rescue=responder();
+ $('tips-kicker').textContent=rescue?'On scene':'While you wait';
+ $('tips-title').textContent=(rescue?'Rescue tips · ':'First aid · ')+category;
+ steps($('tips-list'),TIPS[category][rescue?'rescue':'self'].slice(0,3));
+ $('tips-more').onclick=()=>{guideCategory=category;navigate('guide');};
+}
+function chipsFor(container,name,onPick){
+ if(container.childElementCount)return;
+ for(const label of document.querySelectorAll('#emergencies .types label')){
+  const value=label.querySelector('input').value,item=label.cloneNode(true),input=item.querySelector('input');
+  input.name=name;input.checked=false;input.onchange=()=>onPick(value);container.append(item);
+ }
+}
+function renderGuide(){
+ const rescue=responder();
+ chipsFor($('guide-types'),'guide-type',value=>{guideCategory=value;renderGuide();});
+ for(const input of $('guide-types').querySelectorAll('input'))input.checked=input.value===guideCategory;
+ $('guide-title').textContent=rescue?'Rescue guide':'First-aid tips';
+ $('guide-copy').textContent=rescue?'What to do when you reach someone, by emergency type.':'What to do before help arrives, by emergency type.';
+ $('guide-heading').textContent=guideCategory;
+ steps($('guide-list'),TIPS[guideCategory][rescue?'rescue':'self']);
 }
 async function editCircle(id,add){
  if(core.engine.circleChange(profile.id,circle.join(','),id,people.map(p=>p.id).join(','),add)==='INVALID_CIRCLE')throw Error('Choose up to four different responders.');
@@ -115,7 +155,7 @@ async function refresh(){
  if(active){
   r=core.call('inspect',active.payload);
   alerts=checked(await db.from('request_recipients').select('responder_id,notified_at').eq('request_id',r.id).order('notified_at'));
-  if(initiated===r.id&&!responder()&&!active.accepted_by&&page==='home'&&!document.hidden&&!tutorial){
+  if(initiated===r.id&&!responder()&&!active.accepted_by&&!document.hidden&&!tutorial){
    const next=core.engine.tick(r,alerts.map(a=>a.responder_id).join(','),alerts.length?Date.parse(alerts.at(-1).notified_at):0,Date.now());
    if(next){const sent=await db.from('request_recipients').insert({request_id:r.id,owner_id:uid,responder_id:next}).select().single();
     if(!sent.error){alerts.push(sent.data);recentAlert=performance.now();}else if(sent.error.code!=='23505'&&!sent.error.message.includes('closed'))throw sent.error;}
@@ -132,6 +172,9 @@ async function refresh(){
   }
  }
  if(seq!==revision||profile?.id!==uid)return;
+ if(lastSeen&&!active&&lastSeen.uid===uid&&!closedHere&&!requests.data.some(x=>x.id===lastSeen.id))notify(!responder()?'Your responder marked the response finished. You are back at the start.':lastSeen.mine?'The sender confirmed you arrived. Request closed.':'The sender closed this SOS.');
+ closedHere=false;lastSeen=active?{id:active.id,mine:active.accepted_by===uid,uid}:null;
+ if(responder()&&active&&!active.accepted_by&&incomingId!==active.id){incomingId=active.id;navigator.vibrate?.([180,80,180]);warmLocation(true);}
  notified=alerts.map(a=>a.responder_id);people=contacts;circle=members.map(m=>m.responder_id);row=active||null;request=r;
  if(r&&!responder())directoryOrigin=r.location;
  render();
@@ -153,21 +196,27 @@ async function enter(user){
  const {session}=checked(await db.auth.getSession());
  await db.realtime.setAuth(session.access_token);subscribe();clearInterval(timer);timer=setInterval(reconcile,1800);render();
 }
+// A high-accuracy fix can take several seconds, so it starts as soon as intent is clear
+// (emergency type picked, or an SOS arrives) and a fix under a minute old is reused.
+const fix=()=>new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({available:true,lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,capturedAt:p.timestamp,source:'live'}),reject,{enableHighAccuracy:true,timeout:10000,maximumAge:30000}));
+function warmLocation(){
+ if($('location-mode').value!=='live'||!navigator.geolocation||warming)return;
+ warming=fix().then(l=>{warm=l;return l;}).finally(()=>{warming=null;});warming.catch(()=>{});
+}
 async function locate(isResponder){
  const mode=$('location-mode').value;
  if(mode==='sample')return sample(isResponder);
  if(mode==='unavailable'&&isResponder)return empty();
- try{
-  const p=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:10000,maximumAge:0}));
-  return {available:true,lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,capturedAt:p.timestamp,source:'live'};
- }catch{if(isResponder)return empty();throw Error('Location off. Retry or choose Sample location in Menu.');}
+ if(warm&&Date.now()-warm.capturedAt<60000)return warm;
+ try{warm=await(warming||fix());return warm;}
+ catch{if(isResponder)return empty();throw Error('Location off. Retry or choose Sample location in Menu.');}
 }
 function clearEmergency(){
  const selected=document.querySelector('[name=emergency]:checked');
  if(selected)selected.checked=false;
  $('reason').value='';$('other-note').hidden=true;
 }
-$('emergencies').onchange=()=>{const other=document.querySelector('[name=emergency]:checked')?.value==='Others';$('other-note').hidden=!other;if(!other)$('reason').value='';notify('');};
+$('emergencies').onchange=()=>{warmLocation();const other=document.querySelector('[name=emergency]:checked')?.value==='Others';$('other-note').hidden=!other;if(!other)$('reason').value='';notify('');};
 $('sos').onclick=()=>action(async()=>{
  const category=document.querySelector('[name=emergency]:checked')?.value||'';
  const reason=category==='Others'?$('reason').value.trim():'';
@@ -204,7 +253,7 @@ $('cancel-sos').onclick=()=>action(async()=>{
  const removed=checked(await db.from('sos_requests').delete().eq('id',current.id)
    .eq('user_id',profile.id).is('accepted_by',null).select('id'));
  if(removed.length){
-   initiated='';sessionStorage.removeItem('lens-pending-'+profile.id);
+   closedHere=true;initiated='';sessionStorage.removeItem('lens-pending-'+profile.id);
  }
  await refresh();
  if(removed.length)notify('SOS canceled');
@@ -217,32 +266,75 @@ $('accept').onclick=()=>action(async()=>{
  const result=await db.rpc('accept_sos',{incident:current.id,proposal:accepted.ack});
  await refresh();checked(result);
 });
+$('close-sos').onclick=()=>{
+ const action=request&&core.engine.closeAction(request,profile.id);if(!action)return;
+ const sender=action==='Responder is here';
+ $('confirm-title').textContent=sender?'Is your responder with you?':'Is the response finished?';
+ $('confirm-copy').textContent='Are you sure you are done? This closes the SOS for both of you and LENS goes back to the start.';
+ $('confirm-yes').textContent=sender?'Yes, they are here':'Yes, it is finished';
+ $('confirm-close').showModal();
+};
+$('confirm-no').onclick=()=>$('confirm-close').close();
+$('confirm-yes').onclick=()=>{$('confirm-close').close();action(async()=>{
+ const current=request;if(!current)return;
+ const closed=core.call('close',current,profile.id);
+ closedHere=true;checked(await db.rpc('close_sos',{incident:closed.id}));
+ initiated='';sessionStorage.removeItem('lens-pending-'+profile.id);clearEmergency();
+ await refresh();navigate('home');notify(responder()?'Response finished. Thank you.':'Glad help reached you. LENS is ready again.');
+});};
 $('reset').onclick=()=>action(async()=>{
  clearEmergency();
  checked(await db.from('sos_requests').delete().eq('user_id',profile.id));
  checked(await db.from('circle_members').delete().eq('user_id',profile.id));
  sessionStorage.removeItem('lens-pending-'+profile.id);directoryOrigin=sample();await refresh();$('settings').close();navigate('home');
 });
+const signupRole=()=>document.querySelector('[name=signup-role]:checked')?.value||'user';
 $('auth-form').onsubmit=e=>{e.preventDefault();action(async()=>{
- if(signup&&!core?.engine.registration($('display-name').value.trim(),$('signup-role').value))throw Error('Check demo name and role.');
- let credentials={email:$('email').value.trim(),password:$('password').value};
- const result=signup?await db.auth.signUp({...credentials,options:{data:{role:$('signup-role').value,display_name:$('display-name').value.trim()}}}):await db.auth.signInWithPassword(credentials);
- const data=checked(result);$('password').value='';
- if(data.session)await enter(data.user);else notify('Confirm your email, then sign in.');
+ const typed=$('username').value;
+ if(signup&&!core?.engine.validUsername(typed.trim().toLowerCase()))throw Error('Usernames use 3 to 24 lowercase letters, numbers, dots, dashes or underscores.');
+ if(signup&&!core?.engine.registration($('display-name').value.trim(),signupRole()))throw Error('Add the name others will see.');
+ const email=core?.engine.loginEmail(typed);
+ if(!email)throw Error('Check your username.');
+ const credentials={email,password:$('password').value};
+ const result=signup?await db.auth.signUp({...credentials,options:{data:{role:signupRole(),display_name:$('display-name').value.trim()}}}):await db.auth.signInWithPassword(credentials);
+ if(result.error){
+  const code=result.error.code||'';
+  if(code==='user_already_exists'||/already registered/i.test(result.error.message))throw Error('That username is taken. Try another one.');
+  if(code==='invalid_credentials'||/invalid login/i.test(result.error.message))throw Error('Wrong username or password.');
+  throw result.error;
+ }
+ const data=result.data;$('password').value='';
+ if(data.session)await enter(data.user);else notify('Account made, but Supabase still asks for email confirmation. Turn off Confirm email in Supabase Auth settings.');
 });};
-$('auth-mode').onclick=()=>{signup=!signup;$('signup-fields').hidden=!signup;$('display-name').required=signup;
- $('auth-title').textContent=signup?'Create demo account':'Welcome back';$('auth-submit').textContent=signup?'Sign up':'Sign in';$('auth-mode').textContent=signup?'Use existing account':'Create account';};
+function authMode(next){signup=next;$('login').dataset.mode=signup?'signup':'signin';$('signup-fields').hidden=!signup;$('display-name').required=signup;
+ $('tab-signin').setAttribute('aria-selected',String(!signup));$('tab-signup').setAttribute('aria-selected',String(signup));
+ $('auth-title').textContent=signup?'Create your account':'Welcome back';
+ $('auth-sub').textContent=signup?'Pick a unique username. No email needed.':'Sign in with your username to reach your circle.';
+ $('password').autocomplete=signup?'new-password':'current-password';
+ $('auth-submit').textContent=signup?'Create account':'Sign in';$('auth-mode').textContent=signup?'Have an account? Sign in':'New here? Create account';
+ for(const scene of document.querySelectorAll('#login .scene')){scene.style.animation='none';void scene.offsetWidth;scene.style.animation='';}
+ notify('');}
+$('auth-mode').onclick=()=>authMode(!signup);$('tab-signin').onclick=()=>authMode(false);$('tab-signup').onclick=()=>authMode(true);
 $('menu').onclick=()=>$('settings').showModal();$('close').onclick=()=>$('settings').close();
 function about(open){$('options').hidden=open;$('about-page').hidden=!open;$('panel-title').textContent=open?'About LENS':'Settings';}
 $('about').onclick=()=>about(true);$('back').onclick=()=>about(false);$('settings').onclose=()=>about(false);
 $('leave').onclick=()=>action(async()=>{checked(await db.auth.signOut({scope:'local'}));localStorage.removeItem('lens-signed-in');clearEmergency();clearInterval(timer);++revision;
  if(channel)await db.removeChannel(channel);
- sessionStorage.removeItem('lens-pending-'+profile.id);profile=null;request=null;row=null;circle=[];people=[];notified=[];initiated='';page='home';signup=false;tutorial=false;directoryOrigin=sample();recentAlert=0;lastEvent=0;live=false;channel=null;$('settings').close();$('auth-form').reset();$('login').hidden=false;render();});
+ sessionStorage.removeItem('lens-pending-'+profile.id);profile=null;request=null;row=null;circle=[];people=[];notified=[];initiated='';page='home';tutorial=false;authMode(false);lastSeen=null;incomingId='';warm=null;directoryOrigin=sample();recentAlert=0;lastEvent=0;live=false;channel=null;$('settings').close();$('auth-form').reset();$('login').hidden=false;render();});
 $('home').onclick=()=>navigate('home');
+$('guide-nav').onclick=()=>navigate('guide');
 $('circle-nav').onclick=$('circle-shortcut').onclick=()=>navigate('circle');
 $('search').oninput=render;$('location-mode').onchange=render;
 $('replay').onclick=()=>{$('settings').close();tutorial=true;render();};
 $('continue').onclick=$('skip').onclick=()=>{localStorage.setItem('lens-tutorial','seen');tutorial=false;render();};
+for(const slot of document.querySelectorAll('[data-art=ambulance]'))slot.append($('ambulance-art').content.cloneNode(true));
+for(const slot of document.querySelectorAll('#login .scene,#tutorial .scene,.radar-core .scene'))slot.classList.add('moving');
+// Responder standby shortcuts open the rescue guide at that emergency type.
+for(const label of document.querySelectorAll('#emergencies .types label')){
+ const value=label.querySelector('input').value,b=document.createElement('button');b.type='button';
+ b.append(label.querySelector('svg').cloneNode(true),document.createTextNode(value));b.onclick=()=>{guideCategory=value;navigate('guide');};$('guide-links').append(b);
+}
+authMode(false);
 render();
 try{const {loadCore}=await import("./core-adapter.js");core=await loadCore();const {session}=checked(await db.auth.getSession());if(session){localStorage.setItem('lens-tutorial','seen');await enter(session.user);}else if(localStorage.getItem('lens-signed-in')){localStorage.removeItem('lens-signed-in');notify('Session expired. Please sign in again.');}else tutorial=!localStorage.getItem('lens-tutorial');}
 catch(e){profile=null;tutorial=false;notify(core?'Session unavailable. Please sign in again.':'App unavailable. Reload to retry WebAssembly.');}

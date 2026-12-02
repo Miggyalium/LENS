@@ -1,8 +1,11 @@
 :root {
-  --coral:#eb655a; --red:#ff0505; --gold:#fdd037; --peach:#ffa36b; --sos-coral:#ff747e;
-  --ink:#313a51; --muted:#535c70; --sky:#25aae0; --blue:#096987;
-  --paper:#ffffff; --canvas:#f6f5fa; --mint:#c7e9a5; --lilac:#d7d0fa;
-  --accent:var(--red); --line:color-mix(in srgb,var(--ink) 13%,var(--paper));
-  --tint:color-mix(in srgb,var(--coral) 12%,var(--paper));
+  /* Reference direction: emergency red FF0505, navy 313A51, sky 25AAE0 on white. */
+  --red:#ff0505; --coral:#ff4b3e; --peach:#ff8a65; --gold:#ffb020;
+  --ink:#313a51; --muted:#5f6679; --sky:#25aae0; --blue:#1688b8;
+  --paper:#ffffff; --canvas:#f5f6fa; --mint:#2fb67c;
+  --rose:#ffeceb; --ice:#e6f5fc; --sand:#fff3dc; --mist:#eceef4;
+  --accent:var(--red); --line:color-mix(in srgb,var(--ink) 12%,var(--paper));
+  --tint:var(--rose);
   --veil:color-mix(in srgb,var(--ink) 40%,transparent);
+  --shadow:0 18px 40px -24px color-mix(in srgb,var(--ink) 45%,transparent);
 }

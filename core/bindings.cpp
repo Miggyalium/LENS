@@ -36,6 +36,8 @@ EMSCRIPTEN_BINDINGS(lens_core) {
     .function("memberState", &Core::memberState).function("receive", &Core::receive)
     .function("validEmergency", &Core::validEmergency)
     .function("canCancel", &Core::canCancel)
+    .function("closeAction", &Core::closeAction).function("close", &Core::close)
+    .function("validUsername", &Core::validUsername).function("loginEmail", &Core::loginEmail)
     .function("transition", &Core::transition).function("accept", &Core::accept)
     .function("acknowledge", &Core::acknowledge).function("inspect", &Core::inspect).function("sameIntent", &Core::sameIntent);
 }

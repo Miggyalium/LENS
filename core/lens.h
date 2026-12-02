@@ -29,6 +29,8 @@ struct Result {
   Request request;
 };
 inline constexpr double kEscalationWindowMs = 20000;
+// Usernames sign in through a synthetic Supabase Auth address that never receives mail.
+inline constexpr const char* kUsernameDomain = "example.com";
 class Core {
  public:
   Result create(const std::string& entropy, const std::string& sender,
@@ -49,6 +51,11 @@ class Core {
   std::string memberState(const Request& request, const std::string& actor) const;
   bool validEmergency(const std::string& category, const std::string& note) const;
   bool canCancel(const Request& request, const std::string& actor) const;
+  // After acceptance the sender confirms arrival and the accepting responder confirms completion.
+  std::string closeAction(const Request& request, const std::string& actor) const;
+  Result close(const Request& request, const std::string& actor) const;
+  bool validUsername(const std::string& name) const;
+  std::string loginEmail(const std::string& input) const;
   Result transition(const Request& request, const std::string& event) const;
   Result accept(const Request& request, const std::string& actor,
                 const Location& responderLocation, const std::string& mode,

@@ -115,5 +115,20 @@ int main() {
   check(!c.validEmergency("","") && !c.validEmergency("invalid",""),"SOS needs an emergency type");
   check(c.validEmergency("Others","") && c.validEmergency("Others","Trapped upstairs"),"optional other reason");
   check(c.validEmergency("Medical","") && !c.validEmergency("Medical","old note"),"standard category");
+  auto taken=c.accept(one,"a",user,"walking",100).request;
+  check(c.closeAction(taken,"sender")=="Responder is here" && c.closeAction(taken,"a")=="Response finished","both sides can close after acceptance");
+  check(c.closeAction(taken,"b").empty() && c.closeAction(one,"sender").empty() && c.closeAction(idle,"sender").empty(),"only participants close accepted requests");
+  auto done=c.close(taken,"sender");
+  check(done.ok && done.request.state=="Resolved" && c.inspect(done.request).ok,"arrival resolves the request");
+  check(c.close(taken,"a").ok && c.close(done.request,"a").ok,"responder completion and repeated close are safe");
+  check(!c.close(one,"sender").ok && c.close(one,"sender").error=="NOT_ACCEPTED","open requests use Cancel instead");
+  check(c.close(taken,"b").error=="UNAUTHORIZED_CLOSE","outsider cannot close");
+  check(c.homeLabel(done.request,"a","sender","a",-1)=="Idle" && c.tick(done.request,"a",1,99999).empty() && !c.canCancel(done.request,"sender"),"resolved returns to idle");
+  auto unacked=done.request; unacked.hasAck=false;
+  check(!c.inspect(unacked).ok,"resolved requires an acceptance");
+  check(c.validUsername("mara_01") && c.validUsername("lens.sender") && !c.validUsername("ab") && !c.validUsername("Mara") && !c.validUsername(".mara") && !c.validUsername("a b c"),"username rules");
+  check(c.loginEmail("  Mara_01 ")=="mara_01@example.com","username maps to a private sign-in address");
+  check(c.loginEmail("Lens.Sender@Example.com")=="lens.sender@example.com","email sign-in still works");
+  check(c.loginEmail("").empty() && c.loginEmail("bad name").empty() && c.loginEmail("a@b").empty() && c.loginEmail("a@@b.com").empty(),"invalid sign-in rejected");
   std::cout << "PASS: " << checks << " C++ checks\n";
 }

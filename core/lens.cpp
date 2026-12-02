@@ -18,7 +18,7 @@ bool sameLocation(const Location& a, const Location& b) {
 }
 bool stateValid(const std::string& s) {
   return s == "Preparing" || s == "Sending" || s == "Submitted" || s == "Received" ||
-    s == "Accepted" || s == "Failed to send" || s == "Delivery not confirmed";
+    s == "Accepted" || s == "Resolved" || s == "Failed to send" || s == "Delivery not confirmed";
 }
 double speed(const std::string& mode) {
   return mode == "walking" ? kWalkingKmh : mode == "vehicle" ? kVehicleKmh : 0;
@@ -172,7 +172,7 @@ Result Core::inspect(const Request& r) const {
         r.receipts >= (1u << ids.size())) return fail("INVALID_CIRCLE", r);
   }
   if (!baseValid(r)) return fail("INVALID_REQUEST", r);
-  if ((r.state == "Accepted") != r.hasAck) return fail("INVALID_ACK_STATE", r);
+  if ((r.state == "Accepted" || r.state == "Resolved") != r.hasAck) return fail("INVALID_ACK_STATE", r);
   if (r.hasAck) {
     const auto& a = r.ack;
     if (a.requestId != r.id || memberIndex(r, a.responderId) < 0 || !std::isfinite(a.acceptedAt) ||
@@ -197,6 +197,36 @@ bool Core::validEmergency(const std::string& category, const std::string& note) 
 
 bool Core::canCancel(const Request& request, const std::string& actor) const {
   return actor == request.senderId && (request.state == "Submitted" || request.state == "Received") && inspect(request).ok;
+}
+
+std::string Core::closeAction(const Request& r, const std::string& actor) const {
+  if (!r.hasAck || (r.state != "Accepted" && r.state != "Resolved") || !inspect(r).ok) return {};
+  if (actor == r.senderId) return "Responder is here";
+  if (actor == r.ack.responderId) return "Response finished";
+  return {};
+}
+Result Core::close(const Request& r, const std::string& actor) const {
+  if (closeAction(r, actor).empty()) return fail(r.hasAck ? "UNAUTHORIZED_CLOSE" : "NOT_ACCEPTED", r);
+  Request closed = r; closed.state = "Resolved";
+  return success(closed);
+}
+bool Core::validUsername(const std::string& name) const {
+  return name.size() >= 3 && name.size() <= 24 && std::isalnum(static_cast<unsigned char>(name.front())) &&
+    std::all_of(name.begin(), name.end(), [](unsigned char c) {
+      return std::islower(c) || std::isdigit(c) || c == '.' || c == '_' || c == '-';
+    });
+}
+std::string Core::loginEmail(const std::string& raw) const {
+  const auto first = raw.find_first_not_of(" \t\r\n"), last = raw.find_last_not_of(" \t\r\n");
+  if (first == std::string::npos) return {};
+  std::string input = raw.substr(first, last - first + 1);
+  std::transform(input.begin(), input.end(), input.begin(), [](unsigned char c) { return std::tolower(c); });
+  const auto at = input.find('@');
+  if (at == std::string::npos) return validUsername(input) ? input + "@" + kUsernameDomain : std::string{};
+  // Existing email accounts keep working.
+  const bool shaped = at > 0 && at == input.rfind('@') && input.find('.', at) != std::string::npos &&
+    input.back() != '.' && input.size() <= 254 && input.find_first_of(" \t,;") == std::string::npos;
+  return shaped ? input : std::string{};
 }
 
 Result Core::transition(const Request& input, const std::string& event) const {

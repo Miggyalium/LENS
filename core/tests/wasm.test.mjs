@@ -16,5 +16,9 @@ test('real compiled C++ module performs SOS, acceptance, acknowledgment, and ETA
   assert.ok(c.acknowledge(r, a.request.ack).ok);
   assert.equal(c.acknowledge(r, { ...a.request.ack, requestId: 'wrong' }).error, 'ACK_REQUEST_MISMATCH');
   assert.equal(c.create(crypto.randomUUID(), 'user-1', 'responder-1', { ...loc, lat: NaN }).error, 'INVALID_LOCATION');
+  const closed = c.close(a.request, 'user-1');
+  assert.ok(closed.ok && closed.request.state === 'Resolved');
+  assert.equal(c.closeAction(a.request, 'responder-1'), 'Response finished');
+  assert.equal(c.loginEmail('Mara_01'), 'mara_01@example.com');
   c.delete();
 });

@@ -37,7 +37,7 @@ async function tab(broken=false,seed=[],future=false){const {targetId}=await cmd
 async function until(t,expr){for(let i=0;i<100;i++){if(await t(expr))return;await wait()}throw Error(expr+' '+await t('document.body.innerText'))}
 const accounts=JSON.parse(await readFile('.env.demo-accounts','utf8'));
 const a=await tab(),b=await tab();
-async function sign(t,n){await until(t,"!document.querySelector('#tutorial').hidden");await t("document.querySelector('#skip').click();");await t("document.querySelector('#email').value="+JSON.stringify(accounts[n].email)+";document.querySelector('#password').value="+JSON.stringify(accounts[n].password)+";document.querySelector('#auth-submit').click()");await until(t,"!document.querySelector('#home-shell').hidden");}
+async function sign(t,n){await until(t,"!document.querySelector('#tutorial').hidden");await t("document.querySelector('#skip').click();");await t("document.querySelector('#username').value="+JSON.stringify(accounts[n].email)+";document.querySelector('#password').value="+JSON.stringify(accounts[n].password)+";document.querySelector('#auth-submit').click()");await until(t,"!document.querySelector('#home-shell').hidden");}
 async function shot(name){const pdf=await cmd('Page.printToPDF',{printBackground:true,paperWidth:3.75,paperHeight:6.667,marginTop:0,marginBottom:0,marginLeft:0,marginRight:0},sessions[0]);await writeFile('browser-checks/lens-'+name+'.pdf',Buffer.from(pdf.data,'base64'))}
 await sign(a,0);
 const persisted=await a("saved()");

@@ -1,6 +1,6 @@
 # LENS · Emergency Circle
 
-Research demonstration using a static website, browser C++/WebAssembly, Supabase email/password Auth, Postgres and Realtime. The DEMO badge is persistent. Responders self-select their role, with no identity verification. Acknowledgment means explicit acceptance. Distance and arrival time use a one-time position, straight-line distance and assumed speed (5 km/h walking or 30 km/h vehicle). No dispatch, live tracking, SMS or offline operation.
+Research demonstration using a static website, browser C++/WebAssembly, Supabase Auth (username/password through a synthetic sign-in address), Postgres and Realtime. The DEMO badge is persistent. Responders self-select their role, with no identity verification. Acknowledgment means explicit acceptance. Distance and arrival time use a one-time position, straight-line distance and assumed speed (5 km/h walking or 30 km/h vehicle). No dispatch, live tracking, SMS or offline operation.
 
 ## Run locally
 
@@ -10,7 +10,7 @@ The ignored local file `.env.local` already contains the public project URL and 
 
 ## Existing Supabase project
 
-Project **lens**, reference **rjektqpdjalhfhdedcix**, Tokyo. The schema and publication are already installed. Three dedicated Auth logins have confirmed email addresses. New sign-ups still require email confirmation. Sign in to demonstrate without sending any signup emails.
+Project **lens**, reference **rjektqpdjalhfhdedcix**, Tokyo. The schema and publication are already installed. Three dedicated Auth logins have confirmed email addresses and also sign in by username (`lens.sender`, `lens.mara`, `lens.eli`).
 
 | Role | Email |
 |---|---|
@@ -21,6 +21,14 @@ Project **lens**, reference **rjektqpdjalhfhdedcix**, Tokyo. The schema and publ
 Passwords are in the local, Git-ignored `.env.demo-accounts` file. It is excluded from Vercel uploads. Keep it on the presenter’s device. Demo responder profiles use rounded fictional positions. New responders receive a labeled demo-area directory position; no device GPS is requested at registration. The directory displays rounded distances relative to the labeled demo origin or the sender's last SOS.
 
 **Fresh project setup.** Run `supabase/setup.sql` and then `supabase/escalation.sql` once in an empty project's SQL Editor. Enable email/password Auth and the Data API for public. The SQL grants table/column privileges, enables RLS, and adds requests and receipts to the Realtime publication. For presentation accounts use Dashboard → Authentication → Users → Add user with auto-confirm, then insert matching profiles in SQL Editor (id = Auth UUID, display_name = demo name, role = user/responder, lat/lon = coarse coordinates or null). Ordinary app sign-ups create their own profile after authentication. Use fictional names and example locations. Set Authentication → URL Configuration → Site URL to your final HTTPS address for signup confirmation links.
+
+## Usernames, arrival and completion (December 2026 update)
+
+**One-time SQL.** Run `supabase/close.sql` in the SQL Editor. It only adds the `close_sos` function, which lets the sender ("Responder is here") or the accepting responder ("Response finished") close an accepted SOS. Tables, RLS and `accept_sos` are unchanged.
+
+**Username sign-in.** Supabase Auth needs an email, so C++ (`Core::loginEmail`) maps a username such as `mara_01` to the private address `mara_01@example.com`. Auth's unique email constraint keeps usernames unique (case-insensitive). Typing a full email still works. Usernames are 3 to 24 lowercase letters, digits, dots, dashes or underscores. Because these addresses receive no mail, turn **off** Authentication → Sign In / Providers → Email → **Confirm email**. Otherwise new accounts cannot finish sign-up. There is no password reset by email for username accounts.
+
+**Tips.** First-aid tips (sender, while waiting) and rescue tips (responder) are general guidance in `web/tips.js`, not medical advice.
 
 ## Deploy the static website on Vercel
 
